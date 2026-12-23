@@ -19,6 +19,7 @@ const P: Record<string, React.ReactNode> = {
   mail: <><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="m3 7 9 6 9-6"/></>,
   inbox: <><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/></>,
   send: <><path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="M21 3 10 13"/></>,
+  feedback: <><path d="M6 3.5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-9L3 21V6.5a3 3 0 0 1 3-3Z"/><path d="M7.5 8.5h9m-9 4H13"/></>,
   copy: <><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></>,
   check: <><path d="m4 12.5 5 5L20 6.5"/></>,
   x: <><path d="M6 6l12 12M18 6 6 18"/></>,

@@ -4,6 +4,8 @@
 
 [打开工作台](https://resumeself.vercel.app/) · [用示例数据体验行动中心](https://resumeself.vercel.app/?demo=1#/workspace) · [预览今日总览](https://resumeself.vercel.app/?demo=1#/dashboard)
 
+点击登录页或工作台顶栏的「反馈」，即可在新标签页打开 [GitHub 反馈表单](https://github.com/xiaobuqiao710-cmd/resumeself/issues/new?template=feedback.yml)。手机顶栏显示对话气泡图标，窄屏手机请打开左上角菜单。登录 GitHub 后填写并提交，进度可在 [Issues](https://github.com/xiaobuqiao710-cmd/resumeself/issues) 查看。反馈公开可见，请勿填写个人信息或密钥，截图请先打码。
+
 ### 第一次使用
 
 1. 点击顶栏 ⓘ 打开使用指南。用「功能地图」跳转到相应页面。

@@ -1,4 +1,5 @@
 import { Brand } from '../ui/Brand';
+import { FeedbackLink } from '../ui/FeedbackLink';
 import React from 'react';
 import { Icon } from '../ui/Icon';
 import { useStore } from '../../store/store';
@@ -63,6 +64,8 @@ export function Sidebar({ bridgeOnline, unread, open, onNavigate, onOpenGroup, u
           );
         })}
       </nav>
+
+      {open && <FeedbackLink />}
 
       {/* 底栏只留「我是谁 + 退出」。
           原先这里还挂着「邮件桥 在线/离线」「云端已同步 · 时间」以及第二个深浅色开关 —— 这些都是

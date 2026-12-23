@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icon } from '../ui/Icon';
 import { Button } from '../ui/Kit';
+import { FeedbackLink } from '../ui/FeedbackLink';
 
 export function TopBar({ title, crumb, onMenu, onSettings, children }:
   { title: string; crumb?: string; onMenu: () => void; onSettings: () => void; children?: React.ReactNode }) {
@@ -12,6 +13,7 @@ export function TopBar({ title, crumb, onMenu, onSettings, children }:
         {crumb && <div className="topbar__crumb truncate">{crumb}</div>}
       </div>
       <div className="row gap-8">
+        <FeedbackLink />
         {children}
         <Button variant="ghost" size="sm" icon="settings" onClick={onSettings} aria-label="设置" />
       </div>

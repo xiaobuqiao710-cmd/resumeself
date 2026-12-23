@@ -2,6 +2,9 @@
 .topbar .open-find {gap:10px;color:var(--tx-2);border-color:var(--glass-brd);padding:7px 12px}
 .open-find kbd {color:var(--tx-3);font-size:12px}
 .topbar>.row {flex-shrink:0}
+.login-card .feedback-link {margin-left:auto}
+.sidebar .feedback-link {display:none}
+.feedback-link:hover {background:var(--hover-bg, var(--glass-bg-strong))}
 .sidebar .nav {overflow-y:auto;min-height:0;scrollbar-width:thin}
 .sidebar .nav__item {flex-shrink:0}
 @media(max-width:760px) {
@@ -9,13 +12,15 @@
   .topbar .btn--sm {padding:7px}
   .topbar .btn--sm svg {width:17px;height:17px}
   .topbar>.row {gap:2px}
-  .topbar__crumb,.open-find span,.open-find kbd {display:none}
+  .topbar__crumb,.open-find span,.open-find kbd,.topbar .feedback-link span {display:none}
 
   .tabbar {padding-top:4px}
   .tabbar__btn {padding-inline:9px}
   .modal__foot {flex-wrap:wrap}
 }
 @media(max-width:380px){
+  .topbar .feedback-link {display:none}
+  .sidebar .feedback-link {display:inline-flex;min-height:40px}
   .topbar .btn--sm {padding:6px}
   .topbar .btn--sm svg {width:15px;height:15px}
 }

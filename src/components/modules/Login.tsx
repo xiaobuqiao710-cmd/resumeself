@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { supabase, describeAuthError, INITIAL_AUTH_ERROR } from '../../lib/supabase';
 import { Icon } from '../ui/Icon';
 import { Button } from '../ui/Kit';
+import { FeedbackLink } from '../ui/FeedbackLink';
 import { copyText } from '../../lib/util';
 import { applySkinToDocument, readSavedSkin } from '../../lib/skins';
 
@@ -158,6 +159,7 @@ export default function Login() {
               <div className="brand__name">ResumeSelf</div>
               <div className="tx-4" style={{ fontSize: 11.5 }}>云端版 · 多设备同步</div>
             </div>
+            <FeedbackLink />
           </div>
 
           <div className="tx-3" style={{ fontSize: 12.5, marginBottom: 18 }}>{title}</div>
