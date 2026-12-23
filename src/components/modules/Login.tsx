@@ -1,3 +1,4 @@
+import { Brand, BrandMark } from '../ui/Brand';
 import React, { useEffect, useState } from 'react';
 import { supabase, describeAuthError, INITIAL_AUTH_ERROR } from '../../lib/supabase';
 import { Icon } from '../ui/Icon';
@@ -40,13 +41,13 @@ export const CONTACT_HINT = ADMIN_CONTACT ? `（${ADMIN_CONTACT}）` : '';
 /** 只列**已经跑通**的能力，不写没做的（简历自动填表、自动投递都还没做） */
 const FEATURES: { icon: string; title: string; desc: string }[] = [
   { icon: 'layers', title: '网申资料库', desc: '12 大板块，任意字段一键复制，直接粘进企业表单' },
-  { icon: 'target', title: '岗位库', desc: '汇总表批量导入解析，标注截止日与匹配度' },
-  { icon: 'building', title: '投递看板', desc: '状态流转，并与岗位库、提醒自动对账' },
-  { icon: 'calendar', title: '截止提醒', desc: '站内提醒条 + 系统通知 + 可导入手机日历的 ICS' },
+  { icon: 'target', title: '行动中心', desc: '对照公告原文核实岗位，按截止日和偏好排优先级' },
+  { icon: 'building', title: '投递记录', desc: '按类别查看进度，岗位卡和截止提醒同步更新' },
+  { icon: 'calendar', title: '笔面试日程', desc: '检查时间冲突，导出 ICS 到手机日历' },
   { icon: 'video', title: '面试复盘 / Offer 对比', desc: '当场记下问了什么，多份 Offer 摆一张表里比' },
   { icon: 'paper', title: '备考题库', desc: '笔试真题与面试经验分类管理，可用 AI 生成参考答案' },
   { icon: 'resume', title: '简历与材料', desc: '在线编辑、导出 Word / Markdown，材料清单一键复制路径' },
-  { icon: 'sparkles', title: '接你自己的 AI', desc: '填任意 OpenAI 兼容接口的 Key，解锁解析、匹配、代写' },
+  { icon: 'sparkles', title: '求职助手', desc: '接入 DeepSeek 或 OpenAI，自选查询和修改权限' },
 ];
 
 export default function Login() {
@@ -128,14 +129,10 @@ export default function Login() {
       <div className="login-wrap login-wrap--split">
         {/* 左栏：只对未登录访客可见，讲清「这是什么」 */}
         <section className="landing">
-          <div className="landing__brand">
-            <div className="brand__logo"><Icon name="logo" size={26} strokeWidth={2} /></div>
-            <span className="landing__name">秋招网申辅助中心</span>
-          </div>
-          <h1 className="landing__lead">把秋招的十几件事，收进一个地方</h1>
+          <div className="landing__brand"><Brand /></div>
+          <h1 className="landing__lead">你的求职工作台</h1>
           <p className="landing__sub">
-            岗位与截止、投递进度、网申资料、笔面复盘、Offer 对比 —— 互相对账，
-            不再散落在备忘录、聊天记录和十几个浏览器标签页里。
+            哪份申请快截止了？下一场面试在哪天？打开总览，查看今天和未来七天的安排。
           </p>
           <ul className="landing__feats">
             {FEATURES.map((f) => (
@@ -156,9 +153,9 @@ export default function Login() {
 
         <form className="glass card login-card" onSubmit={submit}>
           <div className="row gap-10" style={{ marginBottom: 18 }}>
-            <div className="brand__logo"><Icon name="logo" size={26} strokeWidth={2} /></div>
+            <BrandMark />
             <div style={{ minWidth: 0 }}>
-              <div className="h-sub" style={{ fontSize: 17 }}>秋招网申辅助中心</div>
+              <div className="brand__name">ResumeSelf</div>
               <div className="tx-4" style={{ fontSize: 11.5 }}>云端版 · 多设备同步</div>
             </div>
           </div>
@@ -229,8 +226,7 @@ export default function Login() {
 
           <div className="divider" style={{ margin: '18px 0 12px' }} />
           <div className="tx-4" style={{ fontSize: 11, lineHeight: 1.75 }}>
-            数据存在你自己的账号里（行级安全策略隔离，只有你能读），并同时在本机浏览器留一份缓存，断网也能打开。
-            AI Key、邮件桥令牌等敏感配置只存本机，不会上传。
+            岗位、投递和日程随账号同步。助手对话与记忆保存在当前浏览器。使用 AI 时，浏览器会把问题和相关资料发送给所选服务商。
             {mode === 'forgot' && <><br />忘记密码请走人工重置：把注册邮箱发给站长{CONTACT_HINT}，由站长在后台给你临时密码。</>}
           </div>
         </form>

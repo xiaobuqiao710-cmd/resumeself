@@ -1,24 +1,24 @@
+import {daysUntil} from '../../lib/util';
+import type {AskAgent} from '../../lib/workspace';
+import {upcoming} from '../../lib/upcoming';
+import type {Navigate} from '../layout/record';
 import React, { useMemo } from 'react';
 import { useStore } from '../../store/store';
 import { SECTIONS, FIXED_VALUES } from '../../data/formSchema';
-import type { EventType, MailAccount } from '../../types';
+import type { MailAccount } from '../../types';
 import { Icon } from '../ui/Icon';
 import { Button, Badge, Progress } from '../ui/Kit';
-import { cn, todayISO, fmtDate, deadlineLabel, daysUntil, STATUS_META, STATUS_ORDER, initials } from '../../lib/util';
+import { cn, todayISO, fmtDate, STATUS_META, STATUS_ORDER, initials } from '../../lib/util';
 
-function Stat({ icon, value, label, tone }: { icon: string; value: React.ReactNode; label: string; tone?: string }) {
+function Stat({ icon, value, label, onClick }: { icon: string; value: React.ReactNode; label: string; onClick:()=>void }) {
   return (
-    <div className="stat glass">
+    <button type="button" className="stat glass" onClick={onClick}>
       <div className="stat__ico"><Icon name={icon} size={18} /></div>
-      <div className="stat__v" style={tone ? { color: tone } : undefined}>{value}</div>
+      <div className="stat__v" >{value}</div>
       <div className="stat__l">{label}</div>
-    </div>
+    </button>
   );
 }
-
-const EVENT_LABEL: Record<EventType, string> = {
-  deadline: '截止', interview: '面试', test: '笔试', offer: 'Offer', todo: '待办', other: '日程',
-};
 
 /**
  * 今日总览。
@@ -28,12 +28,13 @@ const EVENT_LABEL: Record<EventType, string> = {
  * 现在只留 5 个真正会驱动行动的指标，并把「即将截止」与「近期日程」合并成一张按时间排的「接下来」——
  * 这两件事本来就是一回事（都是「什么时候该做什么」），拆成两张卡只会让人来回对着看。
  */
-export default function Dashboard({ mail, onNav }:
-  { mail: { online: boolean; unread: number; account: MailAccount | null }; onNav: (v: any) => void }) {
-  const { profile, applications, allEvents, jobs, questions } = useStore();
+export default function Dashboard({ mail, onNav, ask }:
+  { mail: { online: boolean; unread: number; account: MailAccount | null }; onNav: Navigate; ask:AskAgent }) {
+  const { profile, applications, allEvents, jobs, questions, offers: offerRows, contacts } = useStore();
   const personal = profile.single.personal || {};
   const bgLine = [personal.school, personal.major, personal.highestEdu].filter(Boolean).join(' · ');
-  const today = todayISO();
+  const [today,setToday]=React.useState(todayISO);
+  React.useEffect(()=>{const id=setInterval(()=>setToday(todayISO()),60000);return ()=>clearInterval(id);},[]);
   const hour = new Date().getHours();
   const greet = hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
 
@@ -63,35 +64,17 @@ export default function Dashboard({ mail, onNav }:
   const unmastered = questions.filter((q) => !q.mastered).length;
 
   /* 接下来：投递截止 + 日历日程 + 岗位截止，合成一条按日期排的时间线 */
-  const agenda = useMemo(() => {
-    type Row = { key: string; date: string; time?: string; title: string; kind: string; badge?: { text: string; cls: string }; days: number | null };
-    const rows: Row[] = [];
-    applications
-      .filter((a) => a.deadline && a.deadline >= today && !['offer', 'reject'].includes(a.status))
-      .forEach((a) => {
-        const dl = deadlineLabel(a.deadline);
-        rows.push({ key: 'a' + a.id, date: a.deadline!, title: `${a.company} · ${a.position}`, kind: '投递截止', badge: { text: dl.text, cls: dl.cls }, days: daysUntil(a.deadline) });
-      });
-    jobs
-      .filter((j) => j.deadline && j.deadline >= today && j.status !== 'applied' && j.status !== 'archived')
-      .forEach((j) => {
-        const dl = deadlineLabel(j.deadline);
-        rows.push({ key: 'j' + j.id, date: j.deadline!, title: `${j.company} · ${j.title}`, kind: '岗位截止', badge: { text: dl.text, cls: dl.cls }, days: daysUntil(j.deadline) });
-      });
-    allEvents
-      .filter((e) => e.date >= today && e.type !== 'deadline')
-      .forEach((e) => rows.push({ key: 'e' + e.id, date: e.date, time: e.time, title: e.title, kind: EVENT_LABEL[e.type], days: daysUntil(e.date) }));
-    return rows
-      .sort((x, y) => x.date.localeCompare(y.date) || (x.time || '').localeCompare(y.time || ''))
-      .slice(0, 7);
-  }, [applications, jobs, allEvents, today]);
-
+  const agenda=useMemo(()=>upcoming({applications,jobs,events:allEvents,offers:offerRows,contacts}),
+    [applications,jobs,allEvents,offerRows,contacts,today]);
+  const [range,setRange]=React.useState(0);
+  const visible=range ? agenda.filter(r=>Number(daysUntil(r.date))<range) : agenda;
+  const [limit,setLimit]=React.useState(7);
   const statusDist = STATUS_ORDER.map((s) => ({ s, n: applications.filter((a) => a.status === s).length }))
     .filter((x) => x.n > 0);
-  const maxN = Math.max(1, ...statusDist.map((x) => x.n));
+  const maxN = Math.max(1, applications.length);
 
   return (
-    <div className="rise">
+    <div className="rise classic">
       {/* hero */}
       <div className="glass card" style={{ marginBottom: 18, overflow: 'hidden', position: 'relative' }}>
         <div style={{ position: 'absolute', right: -40, top: -40, width: 220, height: 220, borderRadius: '50%', background: 'var(--accent-grad)', opacity: .16, filter: 'blur(30px)' }} />
@@ -112,47 +95,54 @@ export default function Dashboard({ mail, onNav }:
             </div>
           </div>
           <div className="row gap-10 wrap">
-            <Button variant="primary" icon="plus" onClick={() => onNav('applications')}>记录新投递</Button>
+            <Button variant="primary" icon="plus" onClick={() => onNav('applications',{create:true})}>记录新投递</Button>
             <Button icon="video" onClick={() => onNav('interviews')}>面试复盘</Button>
+            <Button icon="sparkles" onClick={()=>ask('请读取总览未来 7 天的安排，分别列出今天必须处理、需要提前准备和时间冲突的事项。优先列出最紧急的三件事，保留原始日期和时间，不要修改任何记录。')}>AI 排本周</Button>
           </div>
         </div>
       </div>
 
       {/* stats —— 只留会驱动行动的 5 个 */}
-      <div className="grid stagger" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', marginBottom: 18 }}>
-        <Stat icon="building" value={inProgress.length} label="进行中投递" tone="var(--accent-1)" />
-        <Stat icon="video" value={interviews} label="笔试 / 面试" tone="var(--accent-2)" />
-        <Stat icon="trophy" value={offers} label="Offer" tone="var(--ok)" />
-        <Stat icon="target" value={trackingJobs} label="追踪中岗位" tone="var(--accent-2)" />
-        <Stat icon="paper" value={unmastered} label="题库待掌握" />
+      <div className="grid stagger summary">
+        <Stat icon="building" value={inProgress.length} label="进行中投递" onClick={()=>onNav('applications')}/>
+        <Stat icon="video" value={interviews} label="笔试 / 面试" onClick={()=>onNav('calendar')}/>
+        <Stat icon="trophy" value={offers} label="已获 Offer" onClick={()=>onNav('applications',{status:'offer'})}/>
+        <Stat icon="target" value={trackingJobs} label="追踪中岗位" onClick={()=>onNav('jobs')}/>
+        <Stat icon="paper" value={unmastered} label="题库待掌握" onClick={()=>onNav('bank')}/>
       </div>
-
-      <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1.35fr) minmax(0,1fr)', gap: 16 }} id="dash-grid">
+      {/* alignItems:'start'：默认 stretch 会把左栏「接下来」拉到和右栏两张卡一样高，
+          数据少的时候卡片里会空出两百多像素的黑洞（截图上非常显眼）。
+          让每栏按自己的内容高度收口，空白就留在页面底噪里，而不是被框出来。 */}
+      <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1.35fr) minmax(0,1fr)', gap: 16, alignItems: 'start' }} id="dash-grid">
         {/* 接下来 */}
         <div className="glass card">
           <div className="card__head">
             <div className="card__title"><Icon name="calendar" size={18} /> 接下来</div>
             <Button size="sm" variant="ghost" onClick={() => onNav('calendar')}>全部日程 ›</Button>
           </div>
-          {agenda.length === 0 ? (
-            <div className="tx-3" style={{ fontSize: 13 }}>近期没有待办或截止 🎉</div>
+          <div className="row wrap gap-8" style={{marginBottom:12}}>
+            {[0,1,7].map((v,i)=><Button key={v} size="sm" variant={v===range?'primary':'ghost'} aria-pressed={range===v} onClick={()=>{setRange(v);setLimit(7);}}>
+              {['全部','今天','未来 7 天'][i]} · {v?agenda.filter(r=>Number(daysUntil(r.date))<v).length:agenda.length}
+            </Button>)}
+          </div>
+          {visible.length === 0 ? (
+            <div className="tx-3" style={{ fontSize: 13 }}>当前范围暂无安排，可在日程页粘贴笔面试通知。</div>
           ) : (
             <div className="col gap-6">
-              {agenda.map((r) => (
-                <div className="list-row" key={r.key} style={{ padding: '9px 11px' }}>
-                  <span className="col" style={{ alignItems: 'center', minWidth: 40 }}>
-                    <span className="tx-4" style={{ fontSize: 10 }}>{fmtDate(r.date).slice(5)}</span>
-                    <span className="h-sub" style={{ fontSize: 15 }}>{Number(r.date.slice(8, 10))}</span>
+              {visible.slice(0,limit).map(r=>(
+                <button className="list-row" key={r.view+r.id+r.label} onClick={()=>onNav(r.view,{id:r.id})} style={{padding:'10px 4px'}}>
+                  <span className="col" style={{minWidth:44}}>
+                    <b style={{fontSize:13}}>{r.date===today?'今天':fmtDate(r.date).slice(5)}</b>
+                    <small className="tx-3">{r.time||'全天'}</small>
                   </span>
-                  <span className="grow" style={{ minWidth: 0 }}>
-                    <span className="truncate" style={{ fontSize: 13, fontWeight: 620, display: 'block' }}>{r.title}</span>
-                    <span className="tx-4" style={{ fontSize: 11 }}>
-                      {r.kind}{r.time ? ` · ${r.time}` : ''}{r.days !== null && r.days >= 0 ? ` · 还剩 ${r.days} 天` : ''}
-                    </span>
+                  <span className="grow" style={{minWidth:0}}>
+                    <span style={{fontSize:13,fontWeight:620,display:'block',overflowWrap:'anywhere'}}>{r.title}</span>
+                    <small className="tx-3">{r.sub}</small>
                   </span>
-                  {r.badge && <Badge tone={r.badge.cls}>{r.badge.text}</Badge>}
-                </div>
+                  <Badge tone="badge--accent">{r.label}</Badge>
+                </button>
               ))}
+              {visible.length>limit && <Button size="sm" variant="ghost" onClick={()=>setLimit(n=>n+10)}>更多安排 ↓</Button>}
             </div>
           )}
         </div>
@@ -166,7 +156,7 @@ export default function Dashboard({ mail, onNav }:
             </div>
             <Progress value={completion} />
             <div className="tx-3" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.6 }}>
-              补充身份证号、家庭情况、证件照等材料后，即可一键复用到各企业网申。
+              按需整理教育、实习和项目经历，网申时可逐项复制。
             </div>
             <Button size="sm" icon="edit" style={{ marginTop: 12 }} onClick={() => onNav('database')}>继续完善</Button>
           </div>

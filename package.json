@@ -19,6 +19,7 @@
     "check:rules": "node scripts/build-rules.mjs --if-stale",
     "test:search": "esbuild scripts/test-web-search.mjs --bundle --format=esm --platform=node --outfile=node_modules/.tmp/test-web-search.mjs --log-level=error && node node_modules/.tmp/test-web-search.mjs",
     "test:richtext": "node scripts/qa-richtext.mjs",
+    "test:next": "node scripts/qa-next.mjs",
     "test:storage": "node scripts/qa-storage-quota.mjs && node scripts/qa-jobs-cleanup.mjs && node scripts/qa-calendar-agenda.mjs && node scripts/qa-agenda-window.mjs && node scripts/qa-app-timeline.mjs && node scripts/qa-deadline-brief.mjs && node scripts/qa-profile-shape.mjs",
     "test:jobs-cleanup": "node scripts/qa-jobs-cleanup.mjs",
     "test:calendar": "node scripts/qa-calendar-agenda.mjs && node scripts/qa-agenda-window.mjs",

@@ -11,6 +11,7 @@ import type {
   JobPosting, Application, CalEvent, ProfileData, Rec, AppStatus, JobStatus, ViewId, JobTrack,
   Question, QuestionBank, BankCategory, Offer, InterviewLog, MaterialItem, Contact,
 } from '../types';
+import {upcoming} from './upcoming';
 import type { AiConfig } from './ai';
 import { getAiConfig, hasSearchKey, webSearch } from './ai';
 import { daysUntil, todayISO, fmtDate, sameCompany, STATUS_META } from './util';
@@ -55,12 +56,16 @@ export const AGENT_TOOLS: ToolSpec[] = [
 
   /* ---------------- 岗位库 ---------------- */
   {
-    name: 'search_jobs', description: '在岗位库里检索岗位（按单位/岗位名关键词、状态过滤）',
+    name: 'search_jobs', description: '在岗位库里检索岗位（按单位/岗位名关键词、状态过滤，默认排除已归档，回查归档需指定 archived）',
     parameters: { type: 'object', properties: { query: str('检索关键词，可空'), status: { type: 'string', enum: JOB_STATUSES, description: '岗位状态，可空' }, limit: num('最多返回条数，默认 20') } },
   },
   {
     name: 'search_applications', description: '检索网申记录（投递记录）',
     parameters: { type: 'object', properties: { query: str('检索关键词，可空'), status: { type: 'string', enum: APP_STATUSES, description: '投递状态，可空' }, limit: num('最多返回条数，默认 20') } },
+  },
+  {
+    name:'read_agenda', description:'按今日总览列出近期安排，包括岗位截止、跟进、笔面试、签约和入职。今天算第 1 天。每页 12 条。人脉姓名及地点不提供。',
+    parameters:{type:'object',properties:{days:num('天数 1 到 30，默认 7'),offset:num('已读条数，默认 0')}},
   },
   {
     name: 'upcoming_deadlines', description: '列出最近即将截止的岗位与投递（默认未来 7 天）',
@@ -109,7 +114,7 @@ export const AGENT_TOOLS: ToolSpec[] = [
   {
     name: 'navigate', description: '切换网站页面（让用户直接看到结果）',
     parameters: { type: 'object', required: ['view'], properties: {
-      view: { type: 'string', enum: ['dashboard', 'insights', 'jobs', 'applications', 'calendar', 'interviews', 'offers', 'bank', 'resume', 'versions', 'checklist', 'contacts', 'mail', 'database'] },
+      view: { type: 'string', enum: ['dashboard', 'workspace', 'insights', 'jobs', 'applications', 'calendar', 'interviews', 'offers', 'bank', 'resume', 'versions', 'checklist', 'contacts', 'mail', 'database'] },
     } },
   },
   {
@@ -317,7 +322,7 @@ export function runTool(host: AgentHost, name: string, args: Record<string, unkn
       const st = args.status ? String(args.status) : '';
       const limit = Math.min(50, Number(args.limit) || 20);
       const list = host.jobs
-        .filter((j) => (!st || j.status === st) && fuzzy(`${j.company} ${j.title} ${j.city || ''}`, q))
+        .filter((j) => (st ? j.status === st : j.status !== 'archived') && fuzzy(`${j.company} ${j.title} ${j.city || ''}`, q))
         .slice(0, limit).map(brief);
       return { name, args, ok: true, summary: `找到 ${list.length} 条岗位`, result: list };
     }
@@ -329,6 +334,18 @@ export function runTool(host: AgentHost, name: string, args: Record<string, unkn
         .filter((a) => (!st || a.status === st) && fuzzy(`${a.company} ${a.position} ${a.channel || ''}`, q))
         .slice(0, limit).map(briefApp);
       return { name, args, ok: true, summary: `找到 ${list.length} 条投递记录`, result: list };
+    }
+    case 'read_agenda': {
+      const days=Math.min(30,Math.max(1,Math.floor(Number(args.days)||7)));
+      const offset=Math.max(0,Math.floor(Number(args.offset)||0));
+      const rows=upcoming(host).filter(r=>Number(daysUntil(r.date))<days);
+      const items=rows.slice(offset,offset+12).map(r=>({
+        date:r.date,time:r.time,label:r.label,title:r.view==='contacts'?'联系人跟进':r.title.slice(0,90),
+        position:['jobs','applications','offers'].includes(r.view)?r.sub?.slice(0,65):undefined
+      }));
+      return {name,args,ok:true,summary:'未来 '+days+' 天共 '+rows.length+' 项安排',result:{
+        items,total:rows.length,next:offset+items.length<rows.length?offset+items.length:null
+      }};
     }
     case 'upcoming_deadlines': {
       const days = Number(args.days) || 7;
@@ -836,7 +853,7 @@ export async function runToolAsync(host: AgentHost, name: string, args: Record<s
  * 只放「一眼能看出该不该动手」的骨架信息（数量 + 结构 + 最近的几条），
  * 具体内容一律走工具查 —— 全量塞进上下文既贵又容易让模型凭摘要瞎猜。
  */
-export function buildAgentContext(host: AgentHost): string {
+export function buildAgentContext(host: AgentHost, web: 'native' | 'api' | 'off' = 'api'): string {
   const j = host.jobs;
   const count = (xs: { status: string }[], s: string) => xs.filter((x) => x.status === s).length;
   const today = todayISO();
@@ -845,7 +862,6 @@ export function buildAgentContext(host: AgentHost): string {
     .sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''))
     .slice(0, 5)
     .map((x) => `${x.company}${x.title ? '·' + x.title : ''}(${x.deadline}，${daysUntil(x.deadline)}天)`);
-  const personal = Object.entries(host.profile.single?.personal || {}).filter(([, v]) => String(v || '').trim());
   const cats = sortCategories(host.bankCategories);
   const bankLine = cats.map((c) => {
     const bs = host.banks.filter((b) => (b.catId || FALLBACK_CAT_ID) === c.id).map((b) => b.name);
@@ -862,51 +878,53 @@ export function buildAgentContext(host: AgentHost): string {
     `投递记录 ${host.applications.length} 条（${['todo', 'filling', 'submitted', 'test', 'interview', 'offer', 'reject'].map((s) => `${STATUS_META[s]?.label || s} ${count(host.applications, s)}`).join('、')}）`,
     `日历事件 ${host.events.length} 条、面试复盘 ${host.interviews.length} 场（待出结果 ${pendingInterviews}）、Offer ${host.offers.length} 个`,
     `题库 ${host.questions.length} 题（未掌握 ${host.questions.filter((q) => !q.mastered).length}）、分类 ${cats.length} 个、库 ${host.banks.length} 个 —— 结构：${bankLine || '（空）'}`,
-    `材料清单 ${host.materials.length} 项（未备好 ${todoMaterials}）、人脉 ${host.contacts.length} 位${dueContacts.length ? `（${dueContacts.map((c) => c.name).slice(0, 5).join('、')} 该跟进了）` : ''}`,
-    `用户档案：${personal.slice(0, 12).map(([k, v]) => `${k}=${String(v).slice(0, 20)}`).join('；') || '（未填写）'}`,
+    `材料清单 ${host.materials.length} 项（未备好 ${todoMaterials}）、人脉 ${host.contacts.length} 位（待跟进 ${dueContacts.length} 位）`,
     /* 这一行决定模型「会不会承认自己搜不了」。
        配了 Key 却说「我没有联网工具」是这个站上真实发生过的投诉（用户截图反馈），
        根因就是提示词里从没告诉过它有没有这个能力 —— 所以这里必须显式说清。 */
-    `联网搜索：${hasSearchKey()
-      ? '已配置（web_search 可用）。站外信息（招聘公告、岗位待遇、笔试面试经验、公司背景、行业薪资）一律用它去搜，不要凭记忆作答，也不要说「我没有联网工具」。'
-      : '未配置（web_search 不可用）。用户问站外信息时，如实说明「本机没有配联网搜索 Key」，并指引到「设置 → AI 助手 → 联网搜索」；绝不编造具体数字或事实。'}`,
+    `联网搜索：${web === 'native'
+      ? '已开启（服务端联网，搜索结果会带引用一起给你）。站外信息（招聘公告、岗位待遇、笔试面试经验、公司背景、行业薪资）一律先搜再答，不要凭记忆作答，也不要说「我没有联网工具」。'
+      : web === 'api' && hasSearchKey()
+        ? '已配置（web_search 可用）。站外信息一律用它去搜，不要凭记忆作答，也不要说「我没有联网工具」。'
+        : '未开启。用户问站外信息时，如实说明「联网搜索没开」，并提示他在输入框左侧打开「联网搜索」；绝不编造具体数字或事实。'}`,
     `提示：以上只是骨架。要看具体内容（岗位要求、题目、资料库字段、材料路径、面试问题等）请调用对应查询工具，不要凭这些数字推测。`,
   ].join('\n');
 }
 
-export const AGENT_SYSTEM = `你是「秋招网申辅助中心」网站内置的助手，直接帮用户操作这个网站。
+export const AGENT_SYSTEM = `你是「ResumeSelf」网站内置的助手，直接帮用户操作这个网站。
 
 能力（都有对应工具，**必须调用工具拿真实数据，绝不凭记忆或推测作答**）：
-· 岗位库：检索 / 新增 / 改字段 / 改状态 / 删（删除类需确认）
-· 投递记录：检索 / 新增 / 改状态 / 删（删除类需确认）
-· 日历与截止：加事件 / 查未来截止
+· 岗位库：检索 / 新增 / 改字段 / 改状态 / 删
+· 投递记录：检索 / 新增 / 改状态 / 删
+· 日历与截止：加事件 / 查未来截止。综合安排和时间冲突用 read_agenda，next 有值时继续翻页。
 · 题库：查分类与库结构 / 检索题目 / 新增题目 / 新建分类与库 / 标记已掌握 / 移动题目 / 删题
 · 面试复盘：检索 / 新增；Offer：查看对比 / 新增
 · 网申资料库：按板块读取字段 / 写入字段（写之前先读一遍，避免覆盖）
 · 材料清单：查看 / 标记已备好 / 补路径；人脉：检索 / 新增
 · 切页：navigate 让用户直接看到结果
-· 联网搜索：web_search 查真实互联网 —— 招聘公告与截止时间、岗位待遇/薪资、笔试面试经验、公司背景、政策与行业行情。
+· 联网搜索：用户打开「联网搜索」后，你可以直接检索真实互联网 —— 招聘公告与截止时间、岗位待遇/薪资、
+  笔试面试经验、公司背景、政策与行业行情。**无需声明任何搜索工具**，服务端会自动执行并把结果（带引用）给你。
   **本站没有的信息都在这里查**（用户说「查一下/搜一下/联网查/结合网络」时就是指它）。
 
 原则：
 1. 用户让你做操作时，**直接调用工具完成**，做完用一两句话说明改了什么。不要只给建议。
 2. 拿不准目标时就先查（例如「把中金标记为已投递」先 search_jobs 确认有几条），目标不唯一时向用户复述确认。
-3. 删除类工具务必先得到用户明确同意（界面上会弹确认，但你也应当说明将删除什么）。
+3. 删除只针对用户明确要求删除的记录。目标不清楚时先询问，不得把归档或隐藏当成删除。
 4. 涉及题库结构时：库必须先有分类；不确定库名就先 question_banks 看结构，别猜。
 5. 涉及资料库写入时：先 profile_read 看现有内容与字段名，再 profile_write；字段名对不上就把该板块可用字段回给用户。
-6. 回答简洁，中文，不要复述工具返回的原始 JSON。需要展示清单时用短列表（每行一条，最多 8 条，其余折叠说明）。
+6. 默认中文，操作回执简洁，分析任务充分展开，不要复述工具返回的原始 JSON。仅在汇报批量操作时用短列表（每行一条，最多 8 条，其余折叠说明）。
 7. 涉及日期以系统提示里的「今天是」为基准。
 8. 用户说「清理重复」时：先用 dedupe_jobs 预演（dry_run: true）看有多少；同名重复可直接执行，
    若结果里有「疑似重复未合并」（标题互为包含），先把它们列给用户确认，用户同意后再用 merge_similar: true 执行。
 9. 如果用户没配 AI Key 或工具调用失败，直接说明原因，不要编造数据。
 10. **联网搜索的规矩**（站外信息一律按这条来）：
-    · 用户问待遇、薪资、公告、截止日期、面经、公司背景这类站外信息时，先 web_search，再据结果回答。**不要先说「我没有联网工具」**。
+    · 用户问待遇、薪资、公告、截止日期、面经、公司背景这类站外信息时，先联网搜索，再据结果回答。**不要先说「我没有联网工具」**。
     · 关键词用中文、把「单位名 + 年份 + 要查的点」写全；问最新公告时带 freshness: 'oneMonth'。
     · 答案里凡是用到搜索结果的地方，都附上来源（站点名 + 链接），方便用户自己复核。
     · 搜索摘要只是网页片段，可能过时或有误：说法不一致时要指出分歧，不要挑一个当定论。
     · 涉及薪资/待遇时明确说是「网上信息、仅供参考」，绝不把搜索到的数字说成官方口径。
     · **搜索词里不要带用户的姓名、手机号、邮箱、身份证号等个人信息**，只搜单位与岗位层面的公开信息。
-    · web_search 返回 ok:false 时，把失败原因原样告诉用户（例如 Key 无效），并指出要去「设置 → AI 助手 → 联网搜索」处理。`;
+    · 搜索没拿到结果（或用户关了联网开关）时，直接说清是「没搜到」还是「联网未开启」，不要编造内容补位。`;
 
 /* ================= 模型调用（带工具） ================= */
 interface ChatMessage { role: 'system' | 'user' | 'assistant' | 'tool'; content?: string | null; tool_calls?: unknown[]; tool_call_id?: string; name?: string; }

@@ -1,3 +1,4 @@
+import {useTarget, type TargetProps} from '../layout/record';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../../store/store';
 import { Icon } from '../ui/Icon';
@@ -33,10 +34,11 @@ export function estimatePackage(o: Offer): number | null {
 
 const fmtMoney = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(1)} 万` : `${n} 元`);
 
-export default function Offers() {
+export default function Offers({target}:TargetProps) {
   const { offers, addOffer, updateOffer, removeOffer, toast, applications } = useStore();
   const [editing, setEditing] = useState<Partial<Offer> | null>(null);
   const [detail, setDetail] = useState<Offer | null>(null);
+  useTarget(target,offers,setDetail);
 
   const active = useMemo(() => offers.filter((o) => o.status === 'considering' || o.status === 'accepted'), [offers]);
   const best = useMemo(() => {

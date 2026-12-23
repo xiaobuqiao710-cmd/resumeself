@@ -6,7 +6,12 @@ import './styles/components.css';
 /* skins.css 必须排在 components.css **之后**：皮肤的变量层与 components.css 里那批
    `:root[data-theme="light"] …` 覆盖是同特异性的，靠文档顺序分胜负（见 skins.css 顶部约定 ①）。 */
 import './styles/skins.css';
-import { applySkinToDocument, readSavedSkin } from './lib/skins';
+/* DeepSeek 对话窗口的样式：令牌全带 dsx- 前缀、作用域挂在 .dsx 上，所以放最后也不会
+   污染站内那套玻璃拟态变量（见 ds.css 顶部约定 ①）。 */
+import './styles/ds.css';
+import './styles/workspace.css';
+import './styles/glass/collection.css';
+import { applySkinToDocument, readSavedSkin, skinDef } from './lib/skins';
 import { checkNewVersion, healIfStale, reloadToLatest } from './lib/selfHeal';
 import { prefetchModules } from './lib/modules';
 import { healScrollLock } from './components/ui/Kit';
@@ -14,7 +19,8 @@ import { healScrollLock } from './components/ui/Kit';
 /* 首屏就把皮肤铺上。
    权威数据（跟着账号同步的那份）要等登录 + 云端读回来才知道，但皮肤是**第一眼**就要对的：
    不在这里先写一次，用户每次打开都会看到默认皮肤、再闪成自己选的那套。 */
-applySkinToDocument(readSavedSkin());
+const params = new URLSearchParams(location.search);
+applySkinToDocument(params.get('demo') === '1' ? skinDef(params.get('skin')).id : readSavedSkin());
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

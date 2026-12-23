@@ -1,3 +1,4 @@
+import { brandIcon } from './brand';
 /**
  * 皮肤市场 · 皮肤定义表
  *
@@ -26,6 +27,12 @@
 export type SkinId =
   | 'aurora-dark'
   | 'aurora-light'
+  | 'glacier'
+  | 'deep-sea'
+  | 'bubblegum'
+  | 'dusk'
+  | 'mint-coast'
+  | 'obsidian'
   | 'paper'
   | 'ink'
   | 'graphite'
@@ -39,6 +46,8 @@ export interface SkinDef {
   sub: string;
   /** 落到 <html data-skin> 上的值：多张卡片可以共用同一套样式（极光的夜与晨） */
   skin: string;
+  /** 选样时的编号仅用于展示和样式，持久化沿用稳定的 id。 */
+  design?: 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
   /** 该皮肤自带的明暗基调 → 同步写进 data-theme */
   theme: 'dark' | 'light';
   /** 卡片色板：[底、强调、线]，与 skins.css 的真实取色保持一致 */
@@ -51,7 +60,7 @@ export const SKINS: SkinDef[] = [
   {
     id: 'aurora-dark',
     name: '极光玻璃 · 夜',
-    sub: '深空底 + 液态玻璃，站子原来的样子',
+    sub: '深蓝夜空，青紫光影缓慢流动',
     skin: 'aurora',
     theme: 'dark',
     swatch: ['#0b1020', '#a78bfa', '#6ee7ff'],
@@ -60,11 +69,41 @@ export const SKINS: SkinDef[] = [
   {
     id: 'aurora-light',
     name: '极光玻璃 · 晨',
-    sub: '同一套玻璃，搬到日光下',
+    sub: '浅色极光，日光透过磨砂玻璃',
     skin: 'aurora',
     theme: 'light',
     swatch: ['#f5f7ff', '#a78bfa', '#f472b6'],
     themeColor: '#eef2fb',
+  },
+  {
+    id: 'glacier', name: '冰川蓝', design: 'A', skin: 'prism', theme: 'light',
+    sub: '清透白玻璃，彩色图标区分任务',
+    swatch: ['#d7eeff', '#75ecff', '#7786ff'], themeColor: '#d7eeff',
+  },
+  {
+    id: 'deep-sea', name: '深海极光', design: 'B', skin: 'prism', theme: 'dark',
+    sub: '流光穿过深色玻璃，数字和时间更突出',
+    swatch: ['#030a29', '#00ddf1', '#534bff'], themeColor: '#030a29',
+  },
+  {
+    id: 'bubblegum', name: '泡泡糖', design: 'C', skin: 'prism', theme: 'light',
+    sub: '圆润的气泡和高光，卡片更有立体感',
+    swatch: ['#fbe0ff', '#ffa1df', '#966bff'], themeColor: '#fbe0ff',
+  },
+  {
+    id: 'dusk', name: '暮色山岚', design: 'D', skin: 'prism', theme: 'dark',
+    sub: '日落山景，搭配深色玻璃与宋体标题',
+    swatch: ['#321967', '#ff938f', '#8838cf'], themeColor: '#321967',
+  },
+  {
+    id: 'mint-coast', name: '薄荷海岸', design: 'E', skin: 'prism', theme: 'light',
+    sub: '浅色水纹、连续统计栏，日程分行更清楚',
+    swatch: ['#e6fff5', '#75ebc9', '#0089c2'], themeColor: '#e6fff5',
+  },
+  {
+    id: 'obsidian', name: '黑曜棱镜', design: 'F', skin: 'prism', theme: 'dark',
+    sub: '彩光集中在标题和统计卡，列表保持暗色',
+    swatch: ['#101420', '#a2fffb', '#bc78fd'], themeColor: '#101420',
   },
   {
     id: 'paper',
@@ -113,7 +152,7 @@ export const DEFAULT_SKIN: SkinId = 'aurora-dark';
  *  · localStorage 里可能存着某个已删掉的皮肤 id → 同上。
  */
 export function skinDef(id: unknown): SkinDef {
-  return SKINS.find((s) => s.id === id) ?? SKINS[0];
+  return SKINS.find((s) => s.id === id) ?? SKINS.find((s) => s.id === DEFAULT_SKIN)!;
 }
 
 /* ------------------------------------------------------------------ *
@@ -145,9 +184,12 @@ export function applySkinToDocument(id: SkinId): void {
   const root = document.documentElement;
   root.setAttribute('data-skin', def.skin);
   root.setAttribute('data-theme', def.theme);
+  if (def.design) root.dataset.design = def.design;
+  else delete root.dataset.design;
   /* 手机装成 PWA 后，状态栏取的是这个 meta —— 不同步会在顶部留一条对不上的色带。
      它跟着皮肤走，所以每次应用皮肤都要重写一遍。 */
   try {
+    document.querySelector('link[rel="icon"]')?.setAttribute('href', brandIcon(def.id));
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', def.themeColor);
   } catch { /* 某些内嵌 webview 里可能查不到，忽略 */ }
 }

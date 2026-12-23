@@ -1,3 +1,4 @@
+import {useTarget, type TargetProps} from '../layout/record';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../../store/store';
 import { Icon } from '../ui/Icon';
@@ -6,9 +7,10 @@ import { copyText, fmtDate, todayISO, daysUntil } from '../../lib/util';
 import type { Contact } from '../../types';
 
 /** 内推人 / HR / 学长人脉：谁答应帮你推、推到哪一步、什么时候该跟进 */
-export default function Contacts() {
+export default function Contacts({target}:TargetProps) {
   const { contacts, addContact, updateContact, removeContact, toast } = useStore();
   const [editing, setEditing] = useState<Partial<Contact> | null>(null);
+  useTarget(target,contacts,setEditing);
   const [q, setQ] = useState('');
 
   const list = useMemo(() => {

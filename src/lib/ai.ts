@@ -20,16 +20,20 @@ export interface AiConfig {
 }
 
 const LS_KEY = 'qz.ai';
+export const isOpenAI = (url:string) => /^https:\/\/api\.openai\.com\/v1\/?$/i.test(url.trim());
+let tabKey = '';
+export const AI_CHANGED = 'qz:ai-changed';
 
 // 默认不预置任何第三方密钥：AI 能力需你在「设置」中填入自己的 API Key。
 // 未配置时全站自动降级为关键词兜底，功能可用但不会消耗任何他人额度。
-export const DEFAULT_AI: AiConfig = { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: 'deepseek-chat' };
+// 模型默认 deepseek-flash：DeepSeek 的服务端联网/深度思考工具只在这个模型上开放。
+export const DEFAULT_AI: AiConfig = { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: 'deepseek-flash' };
 
 /** 常见服务商预设：选择后自动填充 API Base URL 与可选模型列表 */
 export interface AiProvider { id: string; label: string; baseUrl: string; models: string[]; }
 export const AI_PROVIDERS: AiProvider[] = [
-  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'] },
-  { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'] },
+  { id: 'deepseek', label: 'DeepSeek（支持深度思考/联网/文件/语音）', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-flash', 'deepseek-chat', 'deepseek-reasoner'] },
+  { id: 'openai', label: 'OpenAI · GPT', baseUrl: 'https://api.openai.com/v1', models: ['gpt-5-mini', 'gpt-5', 'gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'] },
   { id: 'moonshot', label: 'Moonshot Kimi', baseUrl: 'https://api.moonshot.cn/v1', models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k', 'kimi-k2-0711-preview'] },
   { id: 'qwen', label: '阿里通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-turbo', 'qwen-plus', 'qwen-max'] },
   { id: 'glm', label: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4-flash', 'glm-4-air', 'glm-4-plus'] },
@@ -50,13 +54,29 @@ export function getAiConfig(): AiConfig {
       if (saved.baseUrl && /tcloudbasegateway|cloudbase/i.test(saved.baseUrl)) {
         return { ...DEFAULT_AI, model: saved.model || DEFAULT_AI.model };
       }
+      if (saved.baseUrl && isOpenAI(saved.baseUrl)) {
+        // 旧版用户显式保存过 Key 时仅迁移至当前页面内存。
+        if (saved.apiKey) {
+          tabKey = saved.apiKey;
+          localStorage.setItem(LS_KEY,JSON.stringify({...saved,apiKey:''}));
+        }
+        return {...DEFAULT_AI,...saved,apiKey:tabKey};
+      }
       return { ...DEFAULT_AI, ...saved };
     }
   } catch { /* ignore */ }
   return { ...DEFAULT_AI };
 }
 export function setAiConfig(p: Partial<AiConfig>) {
-  try { localStorage.setItem(LS_KEY, JSON.stringify({ ...getAiConfig(), ...p })); } catch { /* ignore */ }
+  const previous = getAiConfig();
+  const next = { ...previous, ...p };
+  if(previous.baseUrl!==next.baseUrl && p.apiKey===undefined) next.apiKey='';
+  if (isOpenAI(next.baseUrl)) {
+    tabKey = next.apiKey.trim();
+    next.apiKey = '';
+  } else tabKey = '';
+  localStorage.setItem(LS_KEY, JSON.stringify(next));
+  window.dispatchEvent(new Event(AI_CHANGED));
 }
 export const hasAiKey = () => !!getAiConfig().apiKey.trim();
 
@@ -226,7 +246,7 @@ export async function callAi(cfg: AiConfig, system: string, user: string, timeou
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
       body: JSON.stringify({
         model: cfg.model,
-        temperature: 0.1,
+        ...(isOpenAI(cfg.baseUrl) ? {store:false} : {temperature:0.1}),
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       }),
     });
@@ -348,6 +368,7 @@ export async function aiSyncStatus(mails: MailMessage[], apps: Application[], cf
   const arr = extractJsonArray(raw);
   const out: AiAppUpdate[] = [];
   for (const it of arr) {
+    if (!it || typeof it !== 'object') continue;
     const o = it as Record<string, unknown>;
     const company = String(o.company || '').trim();
     const status = String(o.status || '') as AppStatus;
@@ -358,7 +379,7 @@ export async function aiSyncStatus(mails: MailMessage[], apps: Application[], cf
       status,
       date: o.date ? String(o.date).slice(0, 10) : undefined,
       note: o.note ? String(o.note) : undefined,
-      mailSubject: o.mailSubject ? String(o.mailSubject) : undefined,
+      mailSubject: mails.find(m=>m.subject === o.mailSubject)?.subject,
     });
   }
   return out;

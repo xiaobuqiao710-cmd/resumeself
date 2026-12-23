@@ -339,10 +339,15 @@ export async function pullSyncDoc(timeoutMs = 9000): Promise<PullResult> {
  * 为防万一，折叠时**保留信息最全的那条**（标题最长、其次带备注），并把被丢弃条目的备注并进去——
  * 即使两条并非完全相同，也不会丢掉文字内容，只是少一行重复提醒。
  */
+export function eventKey(e:Partial<CalEvent>){
+  const title=e.type==='deadline'?normTitle(e.title||''):e.title?.trim();
+  return JSON.stringify([e.date,title,e.type||'other',e.time||'',e.place?.trim()||'',e.appId||'',!!e.done]);
+}
+
 export function collapseDuplicateEvents(events: CalEvent[]): { events: CalEvent[]; removed: number } {
   const groups = new Map<string, CalEvent[]>();
   for (const e of events) {
-    const k = `${e.date}|${normTitle(e.title || '')}`;
+    const k = eventKey(e);
     groups.set(k, [...(groups.get(k) || []), e]);
   }
   const out: CalEvent[] = [];

@@ -1,3 +1,5 @@
+import {invitation} from '../../lib/invitation';
+import {useTarget, type TargetProps} from '../layout/record';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../../store/store';
 import type { CalEvent, EventType } from '../../types';
@@ -40,14 +42,16 @@ function monthMatrix(year: number, month: number) {
 
 const emptyEvent = (date: string): Partial<CalEvent> => ({ title: '', date, time: '', type: 'interview', note: '', source: 'manual' });
 
-export default function Calendar() {
+export default function Calendar({target}:TargetProps) {
   /* allEvents 而不是 events：v7 起笔试/面试/Offer 日程的唯一真源是投递记录的进度线，
      日历只是它的投影（见 lib/appTimeline.ts）。只读 events 就看不到在投递记录里填的面试时间。 */
-  const { allEvents, applications, addEvent, updateEvent, removeEvent, updateStage, removeStage, toast } = useStore();
+  const { allEvents, applications, addEvent, updateEvent, removeEvent, addStage, updateStage, removeStage, toast } = useStore();
   const today = new Date();
   const [cursor, setCursor] = useState({ y: today.getFullYear(), m: today.getMonth() });
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<CalEvent | null>(null);
+  useTarget(target,allEvents,setEditing);
+  const [paste,setPaste]=useState(false);
   const [creating, setCreating] = useState<Partial<CalEvent> | null>(null);
   /* 「AI 梳理截止」面板：一按就出「哪些要截止、何时截止」。
      清单由 lib/deadlineBrief.ts 按规则算（日期/剩余天数/去重口径全部确定），
@@ -66,14 +70,14 @@ export default function Calendar() {
 
   const upcoming = useMemo(() => {
     const t = todayISO();
-    return [...allEvents].filter((e) => e.date >= t && isCalEvent(e))
+    return [...allEvents].filter((e) => e.date >= t && !e.done && isCalEvent(e))
       .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''))
       .slice(0, 12);
   }, [allEvents]);
 
   const deadlines = useMemo(() => {
     const t = todayISO();
-    return applications.filter((a) => a.deadline && a.deadline >= t && !['offer', 'reject'].includes(a.status))
+    return applications.filter((a) => a.deadline && a.deadline >= t && ['todo','filling'].includes(a.status))
       .sort((a, b) => (a.deadline || '').localeCompare(b.deadline || '')).slice(0, 6);
   }, [applications]);
 
@@ -129,7 +133,7 @@ export default function Calendar() {
           <div className="section-head__t">日历追踪</div>
           <div className="section-head__d">只放笔试 / 面试 / Offer 的约定时间 · 网申截止与待办在右侧清单里看，不占日历格子</div>
         </div>
-        <div className="row gap-8">
+        <div className="row gap-8 wrap">
           <Button size="sm" variant="ghost" icon="chevronR" style={{ transform: 'rotate(180deg)' }} onClick={() => shift(-1)} aria-label="上月" />
           <Button size="sm" onClick={goToday}>今天</Button>
           <Button size="sm" variant="ghost" icon="chevronR" onClick={() => shift(1)} aria-label="下月" />
@@ -138,6 +142,7 @@ export default function Calendar() {
               而是「我这几天有什么要截止、什么时候截止」。贴着主按钮放，
               但不抢「新增事件」的位置 —— 它是查询，不是录入。 */}
           <Button size="sm" icon="sparkles" className="btn--ai" onClick={() => setShowBrief(true)}>AI 梳理截止</Button>
+          <Button icon="doc" onClick={()=>{setPaste(true);setCreating({source:'manual'});}}>粘贴通知</Button>
           <Button variant="primary" icon="plus" onClick={() => setCreating(emptyEvent(todayISO()))}>新增事件</Button>
         </div>
       </div>
@@ -249,8 +254,24 @@ export default function Calendar() {
 
       {/* create */}
       {creating && (
-        <EventModal data={creating} onClose={() => setCreating(null)}
-          onSave={(e) => { addEvent(e as CalEvent); setCreating(null); toast('已添加日历事件'); }} />
+        <EventModal data={creating} paste={paste} onClose={() => {setCreating(null);setPaste(false);}}
+          onSave={(e) => {
+            if (e.appId && (e.type === 'interview' || e.type === 'test' || e.type === 'offer')) {
+              addStage(e.appId, {
+                status: e.type, at: e.date, time: e.time, place: e.place,
+                note: [e.title, e.note].filter(Boolean).join(' · '), done: false,
+              });
+              toast('已将安排记入投递进度和日历');
+            } else {
+              addEvent(e);
+              toast('已添加日历事件');
+            }
+            const d = fromISO(e.date!);
+            setCursor({y: d.getFullYear(), m: d.getMonth()});
+            setSelected(e.date!);
+            setCreating(null);
+            setPaste(false);
+          }} />
       )}
       {editing && (
         <EventModal data={editing} onClose={() => setEditing(null)}
@@ -263,7 +284,7 @@ export default function Calendar() {
             if (parsed) {
               updateStage(parsed.appId, parsed.entryId, {
                 at: e.date || editing.date,
-                time: e.time, place: e.place, note: e.note,
+                time: e.time, place: e.place, note: e.note, done: e.done,
               });
               toast('已写回投递记录的进度线');
             } else {
@@ -334,26 +355,40 @@ function TodoCard() {
   );
 }
 
-function EventModal({ data, onClose, onSave, onDelete, derived }:
-  { data: Partial<CalEvent>; onClose: () => void; onSave: (e: Partial<CalEvent>) => void; onDelete?: () => void; derived?: boolean }) {
+function EventModal({ data, onClose, onSave, onDelete, derived, paste }:
+  { data: Partial<CalEvent>; onClose: () => void; onSave: (e: Partial<CalEvent>) => void; onDelete?: () => void; derived?: boolean; paste?:boolean }) {
   const [form, setForm] = useState<Partial<CalEvent>>(data);
+  const {allEvents, applications}=useStore();
+  const [raw,setRaw]=useState('');
+  const parsed=useMemo(()=>invitation(raw),[raw]);
+  const same=allEvents.filter(e=>e.id!==form.id && !e.done && e.date===form.date && isCalEvent(e));
+  const duplicate=same.some(e=>(form.appId || e.title===form.title?.trim()) && (e.time||'')===(form.time||'') && e.type===form.type && (e.place||'')===(form.place||'') && e.appId===form.appId);
   const set = (k: keyof CalEvent, v: any) => setForm((f) => ({ ...f, [k]: v }));
   return (
-    <Modal open onClose={onClose} icon="calendar" title={data.id ? (derived ? '编辑笔面试节点' : '编辑事件') : '新增事件'}
+    <Modal open onClose={onClose} icon="calendar"  title={data.id ? (derived ? '编辑笔面试节点' : '编辑事件') : paste?'粘贴通知生成日程':'新增事件'}
       footer={<>
         {onDelete && <Button variant="danger" icon="trash" onClick={onDelete}>{derived ? '从进度线删除' : '删除'}</Button>}
         <span className="grow" />
         <Button onClick={onClose}>取消</Button>
-        <Button variant="primary" icon="check" onClick={() => { if (!form.title?.trim()) return onSave({ ...form, title: '未命名事件' }); onSave(form); }}>保存</Button>
+        <Button variant="primary" icon="check" disabled={!form.date || !form.title?.trim() || !form.type || duplicate} onClick={()=>onSave(form)}>保存</Button>
       </>}>
-      <div className="grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      {paste && <div className="field" style={{marginBottom:16}}>
+        <label className="field__label">短信或邮件正文 · 仅在本机识别</label>
+        <textarea className="textarea" placeholder="【某银行】请于12月20日下午2点参加面试，地点：一楼会议室" value={raw} onChange={e=>setRaw(e.target.value)}/>
+        <small className="tx-3">不保存通知原文。省略年份按今年识别，多组日期或时间请手动选择。请核对确认期限与实际场次。</small>
+        <Button size="sm" disabled={!raw.trim()} onClick={()=>setForm({...parsed.draft, appId:form.appId, note:form.note})}>识别到下方表单</Button>
+        {parsed.dates.length>1 && <div className="row wrap gap-6">{parsed.dates.map(x=><Button size="sm" key={x} onClick={()=>set('date',x)}>{x}</Button>)}</div>}
+        {parsed.times.length>1 && <div className="row wrap gap-6">{parsed.times.map(x=><Button size="sm" key={x} onClick={()=>set('time',x)}>{x}</Button>)}</div>}
+      </div>}
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(2,minmax(0,1fr))' }}>
+        {data.id && <label style={{gridColumn:'1/-1'}}><input type="checkbox" checked={!!form.done} onChange={e=>set('done',e.target.checked)}/> 已完成</label>}
         {derived && (
           <div className="tx-4" style={{ gridColumn: '1 / -1', fontSize: 11.5, marginBottom: -4 }}>
             这条来自投递记录的进度线，标题由记录决定，改时间 / 地点会写回那条记录。
           </div>
         )}
         <div className="field" style={{ gridColumn: '1 / -1' }}><label className="field__label">事件标题</label>
-          <input className="input" value={form.title || ''} placeholder="如 君合一面 / 中行笔试" onChange={(e) => set('title', e.target.value)} /></div>
+          <input className="input" readOnly={derived} value={form.title || ''} placeholder="如 君合一面 / 中行笔试" onChange={(e) => set('title', e.target.value)} /></div>
         <div className="field"><label className="field__label">日期</label>
           <input className="input" type="date" value={form.date || ''} onChange={(e) => set('date', e.target.value)} /></div>
         <div className="field"><label className="field__label">时间</label>
@@ -362,13 +397,30 @@ function EventModal({ data, onClose, onSave, onDelete, derived }:
           <div className="row gap-6 wrap">
             {/* 只给三类：日历里画不出来的类型不该出现在这个表单里，
                 否则用户新建一条「截止」，保存后在哪都找不到，会以为丢数据了。 */}
-            {CAL_TYPES.map((t) => (
-              <button key={t} className={cn('badge', form.type === t ? 'badge--accent' : 'badge--muted')}
+            {(form.type && !CAL_TYPES.includes(form.type)?[form.type]:CAL_TYPES).map((t) => (
+              <button key={t} disabled={derived} className={cn('badge', form.type === t ? 'badge--accent' : 'badge--muted')}
                 style={{ cursor: 'pointer', padding: '5px 12px' }} onClick={() => set('type', t)}>
                 {TYPE_META[t].label}
               </button>
             ))}
           </div></div>
+        <div className="field" style={{gridColumn:'1/-1'}}><label className="field__label">地点或会议号</label>
+          <input className="input" value={form.place||''} onChange={e=>set('place',e.target.value)}/></div>
+        {!data.id && applications.length > 0 && (
+          <label className="field" style={{gridColumn:'1/-1'}}>
+            <span className="field__label">关联投递（选填）</span>
+            <select className="input" value={form.appId || ''} onChange={e=>set('appId',e.target.value || undefined)}>
+              <option value="">单独记入日历</option>
+              {applications.filter(a=>a.status!=='reject').map(a=>
+                <option key={a.id} value={a.id}>{a.company} · {a.position}</option>)}
+            </select>
+            {form.appId && <small className="tx-3">同步到该投递的进度线，原标题保留在备注，当前投递状态不变。</small>}
+          </label>
+        )}
+        {same.length>0 && <div role="status" style={{gridColumn:'1/-1',fontSize:13}}>
+          <strong>{duplicate?'已有相同事件':same.some(e=>e.time && e.time===form.time)?'与现有安排同一时间':'当天还有其他安排'}</strong>
+          {same.map(e=><div key={e.id}>{e.time||'未定时间'} · {e.title}</div>)}
+        </div>}
         <div className="field" style={{ gridColumn: '1 / -1' }}><label className="field__label">备注</label>
           <textarea className="textarea" value={form.note || ''} placeholder="地点、准备材料、联系方式…" onChange={(e) => set('note', e.target.value)} /></div>
       </div>

@@ -1,3 +1,4 @@
+import { Brand } from '../ui/Brand';
 import React from 'react';
 import { Icon } from '../ui/Icon';
 import { useStore } from '../../store/store';
@@ -16,14 +17,14 @@ export function Sidebar({ bridgeOnline, unread, open, onNavigate, onOpenGroup, u
     /** 云端版：当前账号与退出入口；不传则按本机模式渲染 */
     userEmail?: string; onLogout?: () => void }) {
   /* allEvents：笔试/面试日程 v7 起由投递进度线派生，只数 events 会漏 */
-  const { view, applications, allEvents: events, jobs, questions, profile,
+  const { skin, view, applications, allEvents: events, jobs, questions,
     interviews, offers, materials, contacts, cloud } = useStore();
 
   const today = todayISO();
   const badgeOf = (id: ViewId): number => {
     switch (id) {
       case 'applications': return applications.filter((a) => !['offer', 'reject'].includes(a.status)).length;
-      case 'calendar': return events.filter((e) => e.date === today).length;
+      case 'calendar': return events.filter((e) => e.date === today && !e.done).length;
       case 'mail': return bridgeOnline ? unread : 0;
       case 'jobs': return jobs.filter((j) => j.status === 'new' || j.status === 'interested').length;
       case 'bank': return questions.filter((q) => !q.mastered).length;
@@ -40,13 +41,7 @@ export function Sidebar({ bridgeOnline, unread, open, onNavigate, onOpenGroup, u
 
   return (
     <aside className={cn('sidebar glass', open && 'sidebar--open')}>
-      <div className="brand">
-        <div className="brand__logo"><Icon name="logo" size={24} strokeWidth={2} /></div>
-        <div>
-          <div className="brand__name">秋招网申中心</div>
-          <div className="brand__sub">{profile?.single?.personal?.name || '我的'} · 秋招中心</div>
-        </div>
-      </div>
+      <div className="brand"><Brand skin={skin} /></div>
 
       <nav className="nav">
         {NAV_GROUPS.map((g) => {

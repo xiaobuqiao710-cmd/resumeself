@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+<radialGradient id="sun">
+<stop stop-color="#fffde4"/>
+<stop offset=".45" stop-color="#ffd1af"/>
+<stop offset=".8" stop-color="#ff9897" stop-opacity=".48"/>
+<stop offset="1" stop-color="#ff9ab0" stop-opacity="0"/>
+</radialGradient>
+<circle fill="url(#sun)" cx="1070" cy="342" r="320"/>
+<circle cx="1070" cy="342" r="95" fill="#fffac7" opacity=".93"/>
+<linearGradient id="m0" x2="0.25" y2="1">
+<stop offset="0.000" stop-color="#ff8d99" stop-opacity="1.00"/>
+<stop offset="1.000" stop-color="#bb4f9d" stop-opacity="1.00"/>
+</linearGradient>
+<path d="M-20 270 Q 260 159 580 337 T 1095 353 T 1620 285V901H-20Z" fill="url(#m0)" stroke="#ffd1ec" stroke-opacity=".42"/>
+<linearGradient id="m1" x2="0.25" y2="1">
+<stop offset="0.000" stop-color="#e97499" stop-opacity="1.00"/>
+<stop offset="1.000" stop-color="#602c8e" stop-opacity="1.00"/>
+</linearGradient>
+<path d="M-20 361 Q 260 291 580 424 T 1095 412 T 1620 417V901H-20Z" fill="url(#m1)" stroke="#ffd1ec" stroke-opacity=".42"/>
+<linearGradient id="m2" x2="0.25" y2="1">
+<stop offset="0.000" stop-color="#ab42aa" stop-opacity="1.00"/>
+<stop offset="1.000" stop-color="#44167a" stop-opacity="1.00"/>
+</linearGradient>
+<path d="M-20 452 Q 260 423 580 511 T 1095 471 T 1620 549V901H-20Z" fill="url(#m2)" stroke="#ffd1ec" stroke-opacity=".42"/>
+<linearGradient id="m3" x2="0.25" y2="1">
+<stop offset="0.000" stop-color="#7033a3" stop-opacity="1.00"/>
+<stop offset="1.000" stop-color="#271956" stop-opacity="1.00"/>
+</linearGradient>
+<path d="M-20 543 Q 260 555 580 598 T 1095 530 T 1620 681V901H-20Z" fill="url(#m3)" stroke="#ffd1ec" stroke-opacity=".42"/>
+<linearGradient id="m4" x2="0.25" y2="1">
+<stop offset="0.000" stop-color="#4f2787" stop-opacity="1.00"/>
+<stop offset="1.000" stop-color="#130d38" stop-opacity="1.00"/>
+</linearGradient>
+<path d="M-20 634 Q 260 687 580 685 T 1095 589 T 1620 813V901H-20Z" fill="url(#m4)" stroke="#ffd1ec" stroke-opacity=".42"/>
+<linearGradient id="m5" x2="0.25" y2="1">
+<stop offset="0.000" stop-color="#321951" stop-opacity="1.00"/>
+<stop offset="1.000" stop-color="#171034" stop-opacity="1.00"/>
+</linearGradient>
+<path d="M-20 725 Q 260 819 580 772 T 1095 648 T 1620 945V901H-20Z" fill="url(#m5)" stroke="#ffd1ec" stroke-opacity=".42"/>
+</svg>

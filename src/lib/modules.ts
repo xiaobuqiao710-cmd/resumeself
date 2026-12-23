@@ -10,6 +10,7 @@
  * 顺带的好处是在线切换板块不再有首次加载的空白帧。
  */
 export const MODULE_LOADERS = {
+  Workspace: () => import('../components/modules/Workspace').then(m=>({default:m.Workspace})),
   Database: () => import('../components/modules/Database'),
   Applications: () => import('../components/modules/Applications'),
   Jobs: () => import('../components/modules/Jobs'),

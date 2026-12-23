@@ -219,5 +219,8 @@ export function Toaster() {
 
 /* ---------- Progress ---------- */
 export function Progress({ value, className }: { value: number; className?: string }) {
-  return <div className={cn('progress-bar', className)}><div className="progress-bar__fill" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
+  const v = Math.min(100, Math.max(0, value));
+  /* 有值就必须看得见：1% 的条在 700px 宽里只有 7px，配合圆角会缩成一个点，
+     截图里像一条断掉的线。给一个 8px 的下限，0% 仍然完全不画。 */
+  return <div className={cn('progress-bar', className)}><div className="progress-bar__fill" style={{ width: v > 0 ? `max(${v}%, 8px)` : 0 }} /></div>;
 }

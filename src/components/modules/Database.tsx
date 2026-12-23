@@ -214,7 +214,19 @@ function SectionCard({ section, open, onToggle }:
 
   return (
     <div className="glass db-section" style={{ overflow: 'hidden' }}>
-      <button className="acc__head" onClick={onToggle} aria-expanded={open}>
+      {/* 这里不能是 <button>：右侧「复制整段」本身就是 Button（另一个 <button>），
+          HTML 不允许按钮嵌套 —— 浏览器会把内层拆出去，键盘 Tab 也进不到「复制整段」。
+          改成 role=button 的 div，语义与键盘可达性自己补上。 */}
+      <div
+        className="acc__head"
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={onToggle}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); }
+        }}
+      >
         <span className="acc__ico"><Icon name={section.icon} size={19} /></span>
         <span className="acc__main" style={{ textAlign: 'left' }}>
           <span className="h-sub" style={{ display: 'block' }}>
@@ -230,7 +242,7 @@ function SectionCard({ section, open, onToggle }:
           <Button size="sm" variant="ghost" icon={copiedSec ? 'check' : 'copy'} onClick={copySection}>{copiedSec ? '已复制' : '复制整段'}</Button>
           <Icon name="chevron" className={cn('acc__chev', open && 'acc__chev--open')} size={18} />
         </span>
-      </button>
+      </div>
       {open && (
         <div className="acc__body fade">
           {isMulti ? (

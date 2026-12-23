@@ -15,6 +15,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
     id: 'overview', label: '总览', icon: 'dashboard', section: '求职推进',
     tabs: [
       { id: 'dashboard', label: '今日总览', icon: 'dashboard', desc: '秋招总览 · 截止提醒 · 进度与待办' },
+      { id: 'workspace', label: '行动中心', icon: 'sparkles', desc: '信息收件箱 · 岗位优先级 · 个人知识库 · 任务清单' },
       { id: 'insights', label: '数据洞察', icon: 'filter', desc: '投递漏斗 · 渠道与城市效力 · 导出快照' },
     ],
   },
@@ -57,7 +58,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   {
     id: 'mail', label: '邮件中心', icon: 'mail', section: '资料与协同',
     tabs: [
-      { id: 'mail', label: '邮件中心', icon: 'mail', desc: '直连你的邮箱自动收发 · 整理 · 同步' },
+      { id: 'mail', label: '邮件中心', icon: 'mail', desc: '通过邮件桥查看邮件 · 识别通知与核对进度' },
     ],
   },
 ];

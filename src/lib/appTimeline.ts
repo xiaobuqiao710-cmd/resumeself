@@ -111,7 +111,8 @@ export function foldStageEventsIntoApps(
   for (const e of events || []) {
     const app = e.appId ? byId.get(e.appId) : undefined;
     if (!app || !isScheduledStage(e.type as AppStatus) || !e.date) { keep.push(e); continue; }
-    const hit = app.timeline.find((t) => t.status === e.type && t.at === e.date);
+    const hit = app.timeline.find((t) => t.status === e.type && t.at === e.date
+      && (!t.time || !e.time || t.time===e.time) && (!t.place || !e.place || t.place===e.place));
     if (hit) {
       /* 同一天同一阶段已有节点：只补缺失信息，不再加一条重复节点 */
       if (!hit.time && e.time) hit.time = e.time;

@@ -38,6 +38,10 @@ const P: Record<string, React.ReactNode> = {
   upload: <><path d="M12 21V9"/><path d="m7 13 5-5 5 5"/><path d="M4 4h16"/></>,
   filter: <><path d="M3 5h18l-7 8v6l-4 2v-8z"/></>,
   video: <><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="m15.5 11 6-3.5v9l-6-3.5z"/></>,
+  /* DeepSeek 对话窗口用到的那几个：图片附件、朗读、语音输入 */
+  image: <><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 3.5 3.5L16 13l4 4"/></>,
+  volume: <><path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></>,
+  mic: <><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21M8.5 21h7"/></>,
   trophy: <><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3"/><path d="M10 14h4l.5 4h-5z"/><path d="M8 21h8"/></>,
   clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></>,
   alert: <><path d="M12 3 2 20h20z"/><path d="M12 9v5M12 17.2v.1"/></>,
@@ -50,7 +54,6 @@ const P: Record<string, React.ReactNode> = {
   phone: <><path d="M5 3h3l2 5-2.5 1.5a12 12 0 0 0 6 6L15 13l5 2v3a2 2 0 0 1-2.2 2A17 17 0 0 1 3 5.2 2 2 0 0 1 5 3z"/></>,
   building: <><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/><path d="M10 21v-3h4v3"/></>,
   bell: <><path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10.5 20a2 2 0 0 0 3 0"/></>,
-  logo: <><path d="M4 17c0-4.4 3.6-8 8-8s8 3.6 8 8"/><circle cx="12" cy="6" r="3"/></>,
   star: <><path d="m12 3.6 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/></>,
   info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.1"/></>,
   logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></>,

@@ -29,6 +29,7 @@ mail-bridge/bridge.config.*
 .DS_Store
 *.log
 .env*
+!.env.example
 
 # ---- 本地临时与生成物（开源整理时补充 2026-10-17）----
 .tmp-skinlab-gen.cjs

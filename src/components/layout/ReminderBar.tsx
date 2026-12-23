@@ -18,21 +18,23 @@ import type { ViewId } from '../../types';
 export function ReminderBar({ onNav }: { onNav: (v: ViewId) => void }) {
   /* allEvents 而不是 events：v7 起笔试/面试日程由投递记录的进度线派生，
      只读 events 会漏掉它们（「日历里有面试、提醒条不响」）。 */
-  const { jobs, applications, allEvents, remind, toast } = useStore();
+  const { userId, jobs, applications, allEvents, remind, toast } = useStore();
   const [open, setOpen] = useState(false);
   /* 「AI 梳理截止」：展开后给一个入口，落在**已经打开的**面板里 ——
      折叠状态下这条 bar 仍然只是一行字，不塞按钮（它出现在每一页顶部）。 */
   const [showBrief, setShowBrief] = useState(false);
 
+  const [date,tick]=useState(()=>new Date().toDateString());
+  useEffect(()=>{const timer=setInterval(()=>tick(new Date().toDateString()),60000); return ()=>clearInterval(timer);},[]);
   const items = useMemo(
     () => collectReminders({ jobs, applications, events: allEvents }, remind).filter((i) => i.days >= 0),
-    [jobs, applications, allEvents, remind],
+    [jobs, applications, allEvents, remind,date],
   );
 
   /* 打开站点时（每档每天一次）推送系统通知 */
   useEffect(() => {
-    if (!remind.enabled || !items.length) return;
-    const t = setTimeout(() => { const n = fireNotifications(items); if (n) toast(`已推送 ${n} 条截止提醒`, 'info'); }, 2500);
+    if (userId==='demo' || !remind.enabled || !items.length) return;
+    const t = setTimeout(() => { const n = fireNotifications(items); if (n) toast(`已推送 ${n} 条日程提醒`, 'info'); }, 2500);
     return () => clearTimeout(t);
   }, [remind.enabled, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -62,7 +64,7 @@ export function ReminderBar({ onNav }: { onNav: (v: ViewId) => void }) {
     <div className={cn('remind-bar', urgent > 0 && 'remind-bar--urgent')}>
       <button className="remind-bar__sum" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <Icon name="bell" size={14} />
-        <span style={{ fontWeight: 620 }}>截止提醒</span>
+        <span style={{ fontWeight: 620 }}>近期提醒</span>
         {today > 0 && <Badge tone="badge--danger">今天 {today}</Badge>}
         {urgent > 0 && <Badge tone="badge--warn">3 天内 {urgent}</Badge>}
         <span className="tx-3" style={{ fontSize: 12 }}>
@@ -83,12 +85,12 @@ export function ReminderBar({ onNav }: { onNav: (v: ViewId) => void }) {
           {/* 先排日程待办，再排截止 —— 用户打开这一条，想看的是「这几天要做什么」 */}
           {[...actionable, ...deadlinesOf].slice(0, 8).map((i) => (
             <div className="list-row" key={i.id} style={{ padding: '6px 8px' }}>
-              <Badge tone={LEVEL_META[i.level].cls}>{LEVEL_META[i.level].label}</Badge>
+              <Badge tone={LEVEL_META[i.level].cls}>{i.days===0?'今天':i.days+' 天后'}</Badge>
               <span className="grow truncate" style={{ fontSize: 12.5 }}>
                 {i.company}{i.title && i.title !== '招聘' ? ` · ${i.title}` : ''}
               </span>
-              <span className="tx-4 mono" style={{ fontSize: 11 }}>{fmtDate(i.date)}</span>
-              {i.url && <a href={i.url} target="_blank" rel="noreferrer" className="tx-3"><Icon name="external" size={13} /></a>}
+              <span className="tx-4 mono" style={{ fontSize: 11 }}>{fmtDate(i.date)} {i.time}</span>
+              {i.url && <a href={/^https?:\/\//i.test(i.url)?i.url:undefined} target="_blank" rel="noreferrer" className="tx-3"><Icon name="external" size={13} /></a>}
             </div>
           ))}
           {actionable.length > 8 && (

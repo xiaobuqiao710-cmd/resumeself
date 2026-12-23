@@ -58,7 +58,7 @@ ok('web_search 不是危险操作（不该弹确认卡）', !!spec && !spec.dest
 ok('web_search 声明了时效参数', !!spec && JSON.stringify(spec.parameters).includes('oneMonth'));
 
 const sys = AGENT_SYSTEM;
-ok('系统提示词点了 web_search 这个工具', /web_search/.test(sys));
+ok('系统提示词提醒联网开关的作用', /打开「联网搜索」/.test(sys));
 ok('系统提示词明确「不要说我没有联网工具」', /没有联网工具/.test(sys));
 ok('系统提示词要求附来源链接', /来源/.test(sys) && /链接/.test(sys));
 ok('系统提示词禁止把个人信息带进搜索词', /个人信息/.test(sys));
@@ -71,7 +71,12 @@ const r1 = await runToolAsync(host, 'web_search', { query: '某某交易所 待�
 ok('未配 Key 时返回 ok:false（而不是抛错）', r1.ok === false, r1.summary);
 ok('未配 Key 的说明指向设置页', /设置/.test(r1.summary) && /联网搜索/.test(r1.summary));
 ok('未配 Key 时零网络请求（不发空 Key 请求）', fetched === 0);
-ok('未配 Key 时上下文如实告知不可用', /联网搜索：未配置/.test(buildAgentContext(host)));
+ok('未配搜索 Key 时旧接口显示未开启', /联网搜索：未开启/.test(buildAgentContext(host)));
+ok('服务端联网不依赖旧搜索 Key', /联网搜索：已开启（服务端联网/.test(buildAgentContext(host, 'native')));
+store.set('qz.ai', cfg('mock-search-key'));
+ok('旧接口启用时声明 web_search', /已配置（web_search 可用）/.test(buildAgentContext(host, 'api')));
+ok('关掉联网后旧 Key 不会启用搜索', /联网搜索：未开启/.test(buildAgentContext(host, 'off')));
+store.delete('qz.ai');
 
 /* ③ 本地工具不受影响 */
 const r2 = await runToolAsync(host, 'site_stats', {});

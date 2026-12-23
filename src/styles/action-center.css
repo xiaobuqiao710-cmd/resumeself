@@ -1,0 +1,29 @@
+.work-area { container: workspace / inline-size; }
+.work-nav { display:flex; gap:6px; padding:5px; background:var(--glass-bg); border:1px solid var(--glass-brd); border-radius:16px; margin-bottom:16px; width:fit-content; }
+.work-nav button,.work-file,.work-link { display:inline-flex; align-items:center; gap:6px; color:var(--tx-2); font:inherit; font-size:13px; cursor:pointer; background:none; border:0; padding:5px 0; text-align:left; }
+.work-nav button { justify-content:center; padding:9px 15px; border-radius:11px; font-weight:560; }
+.work-nav button[aria-pressed=true] { background:var(--accent-grad-soft); color:var(--tx-1); box-shadow:var(--glass-inset); }
+.work-nav button:hover { background-color:var(--hover-bg); }
+.work-link:hover,.work-file:hover { text-decoration:underline; }
+.work-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.12fr); align-items:start; gap:16px; }
+.work-stack,.work-entry { display:grid; grid-template-columns:minmax(0,1fr); gap:13px; font-size:13px; line-height:1.65; overflow-wrap:anywhere; min-width:0; }
+.work-stack :is(h3,p,ol,blockquote) { margin:0; }
+.work-stack p { color:var(--tx-2); white-space:pre-line; }
+.work-stack h3 { font-size:16px; font-weight:660; }
+.work-stack small,.work-stack label { font-size:12px; color:var(--tx-3); }
+.work-stack textarea.input { height:auto; resize:vertical; line-height:1.65; }
+.work-stack .input { margin-top:4px; min-width:0; max-width:100%; }
+.work-entry { padding-top:15px; border-top:1px solid var(--glass-brd); gap:8px; }
+.work-entry strong { font-size:14px; }
+.work-entry blockquote { padding:8px 12px; border-left:2px solid var(--accent-2); background:var(--glass-bg); color:var(--tx-2); white-space:pre-line; }
+.work-stack .work-warning { color:var(--tx-1); background:var(--accent-grad-soft); padding:8px; border-radius:10px; font-size:13px; }
+.work-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.work-file { position:relative; padding:5px 9px; border-radius:10px; background:var(--glass-bg); }
+.work-file input { position:absolute; inset:0; opacity:0; width:100%; cursor:pointer; }
+.work-file:focus-within { outline:2px solid var(--accent-2); }
+@container workspace (max-width:770px) {
+  .work-grid {grid-template-columns:minmax(0,1fr)}
+  .work-nav {width:100%; display:grid; grid-template-columns:1fr 1fr}
+  .work-nav button {padding:9px 3px}
+}
+@container workspace (max-width:390px) { .work-fields { grid-template-columns:1fr } }

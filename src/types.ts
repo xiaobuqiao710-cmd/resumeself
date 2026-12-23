@@ -77,6 +77,9 @@ export interface Application {
   notes?: string;
   contact?: string;       // HR / 内推人
   submittedAt?: string;
+  receipt?: string; // 回执编号或核实依据，不含登录凭据
+  resumeSent?: string; // 投递时的版本快照，简历重命名不会改写历史
+  followUpAt?: string;
   createdAt: string;
   updatedAt: string;
   timeline: TimelineEntry[];
@@ -138,7 +141,7 @@ export interface Toast {
 }
 
 export type ViewId =
-  | 'dashboard' | 'database' | 'applications' | 'jobs' | 'bank' | 'calendar' | 'mail' | 'resume'
+  | 'dashboard' | 'workspace' | 'database' | 'applications' | 'jobs' | 'bank' | 'calendar' | 'mail' | 'resume'
   | 'insights' | 'offers' | 'interviews' | 'checklist' | 'versions' | 'contacts';
 
 // ---------- Jobs (招聘信息追踪) ----------

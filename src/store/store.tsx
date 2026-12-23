@@ -1,3 +1,5 @@
+import {applyExpiry,type ExpiryPlan} from '../lib/expiredJobs';
+import {workspace, mergeWorkspace, type Workspace} from '../lib/workspace';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type {
   ProfileData, Application, CalEvent, Rec, Toast, ToastKind, AppStatus, ViewId,
@@ -14,7 +16,7 @@ import { stageId, isScheduledStage, foldStageEventsIntoApps, deriveStageEvents }
 import {
   isAutoSyncOn, pullSyncDoc, parseSyncDoc, hashText, lastSyncHash, markSynced,
   markSyncOk, markSyncFail, markFileChanged,
-  rememberPreSync, prevSyncRaw, collapseDuplicateEvents,
+  rememberPreSync, prevSyncRaw, collapseDuplicateEvents, eventKey,
 } from '../lib/autosync';
 import { saveSnapshot, clearSnapshots, fmtBytes } from '../lib/backup';
 import { mergeSnapshot } from '../lib/merge';
@@ -77,6 +79,7 @@ function migrateProfile(profile?: Partial<ProfileData> | null): ProfileData {
 }
 
 interface Persisted {
+  desk?:Workspace;
   _v?: number;
   profile: ProfileData;
   applications: Application[];
@@ -100,6 +103,7 @@ interface Persisted {
 
 /** 持久化的全部数据形态（供 Store 接口与空数据共用，避免字面量类型收窄） */
 interface DataState {
+  desk:Workspace;
   profile: ProfileData;
   applications: Application[];
   events: CalEvent[];
@@ -121,7 +125,7 @@ interface DataState {
 
 function emptyData(): DataState {
   return {
-    profile: emptyProfile(),
+    desk:workspace(), profile: emptyProfile(),
     applications: [] as Application[],
     events: [] as CalEvent[],
     theme: 'dark' as const,
@@ -272,14 +276,15 @@ function load(userId: string): DataState {
  */
 function shape(raw: Record<string, unknown>): DataState {
   const m = migrate(raw);
+  const appearance = skinDef(m.skin ?? (m.theme === 'light' ? 'aurora-light' : DEFAULT_SKIN));
   return {
-    profile: migrateProfile((m.profile as ProfileData) ?? emptyProfile()),
+    desk:workspace(m.desk), profile: migrateProfile((m.profile as ProfileData) ?? emptyProfile()),
     applications: m.applications ?? [],
     events: m.events ?? [],
-    theme: m.theme ?? ('dark' as const),
+    theme: appearance.theme,
     /* 皮肤 id 容错：云端文档可能来自更高版本、本机缓存可能存着已删掉的皮肤，
        认不出来就退回默认皮肤 —— 绝不让一个陌生字符串把整站样式打崩。 */
-    skin: skinDef(m.skin).id,
+    skin: appearance.id,
     resumeText: m.resumeText,
     jobs: m.jobs ?? [],
     questions: m.questions ?? [],
@@ -296,6 +301,7 @@ function shape(raw: Record<string, unknown>): DataState {
 }
 
 interface Store extends DataState {
+  setDesk:React.Dispatch<React.SetStateAction<Workspace>>;
   view: ViewId;
   setView: (v: ViewId) => void;
   /** 本机缓存 key（备份快照、占用统计都以它为准，不能再写死 qz.cloud.default） */
@@ -346,6 +352,7 @@ interface Store extends DataState {
   // jobs
   addJob: (j: Partial<JobPosting>) => JobPosting;
   addJobs: (list: Partial<JobPosting>[]) => { added: number; updated: number };
+  archiveExpiredJobs: (preview:ExpiryPlan)=>void;
   updateJob: (id: string, patch: Partial<JobPosting>) => void;
   removeJob: (id: string) => void;
   /** 批量删除岗位（配额清理），返回实际删除条数 */
@@ -538,6 +545,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
   const [materials, setMaterials] = useState<MaterialItem[]>(initial.materials);
   const [versions, setVersions] = useState<ResumeVersion[]>(initial.versions);
   const [contacts, setContacts] = useState<Contact[]>(initial.contacts);
+  const [desk,setDesk]=useState(initial.desk);
   const [remind, setRemindState] = useState<RemindConfig>(initial.remind);
   const [view, setView] = useState<ViewId>(initialView ?? 'dashboard');
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -603,14 +611,20 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
      而 effect 在运行时求值 `toast` 这个绑定 —— 放在后面会撞上 TDZ。 */
   const toast = useCallback((msg: string, kind: ToastKind = 'ok', ttlMs = 3200, action?: Toast['action']) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, kind, msg, action }]);
+    /* 三条一模一样的提示叠在一起（截图里实测：邮件桥失败时同一个错误弹了两次，
+       正好压住「投递进度分布」）—— 同文案同类型的只留一条，新的顶掉旧的。
+       顺带限制总条数：提示是打扰性 UI，超过 3 条就该收口，不然整块内容都看不见。 */
+    setToasts((t) => {
+      const dedup = t.filter((x) => !(x.msg === msg && x.kind === kind));
+      return [...dedup, { id, kind, msg, action }].slice(-3);
+    });
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ttlMs);
   }, []);
 
   useEffect(() => {
     const data: Persisted = {
       _v: DATA_VERSION, profile, applications, events, theme, skin, resumeText,
-      jobs, questions, banks, bankCategories, companies, offers, interviews, materials, versions, contacts, remind,
+      jobs, questions, banks, bankCategories, companies, offers, interviews, materials, versions, contacts, desk, remind,
     };
     const serialized = JSON.stringify(data);
     /* 演示模式一律不写本机存储：看一眼截图不该在用户浏览器里留下任何东西 */
@@ -667,7 +681,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
     cloudTimerRef.current = window.setTimeout(() => { void pushNow(data); }, 700);
     return () => window.clearTimeout(cloudTimerRef.current);
   }, [profile, applications, events, theme, skin, resumeText, jobs, questions, banks, bankCategories, companies,
-      offers, interviews, materials, versions, contacts, remind, storageKey, pushNow]);
+      offers, interviews, materials, versions, contacts, desk, remind, storageKey, pushNow]);
 
   /**
    * 把另一标签页写进 localStorage 的整份状态接纳过来。
@@ -685,7 +699,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
       setJobs(s.jobs); setQuestions(s.questions); setBanks(s.banks);
       setBankCategories(s.bankCategories); setCompanies(s.companies);
       setOffers(s.offers); setInterviews(s.interviews); setMaterials(s.materials);
-      setVersions(s.versions); setContacts(s.contacts); setRemindState(s.remind);
+      setDesk(s.desk); setVersions(s.versions); setContacts(s.contacts); setRemindState(s.remind);
       return true;
     } catch { return false; }
   }, []);
@@ -727,9 +741,9 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
   /** 设置面板里的「立即同步」/ 同步失败后的「重试」 */
   const currentPersisted = useCallback((): Persisted => ({
     _v: DATA_VERSION, profile, applications, events, theme, skin, resumeText,
-    jobs, questions, banks, companies, offers, interviews, materials, versions, contacts, remind,
-  }), [profile, applications, events, theme, skin, resumeText, jobs, questions, banks, companies,
-      offers, interviews, materials, versions, contacts, remind]);
+    jobs, questions, banks, bankCategories, companies, offers, interviews, materials, versions, contacts, desk, remind,
+  }), [profile, applications, events, theme, skin, resumeText, jobs, questions, banks, bankCategories, companies,
+      offers, interviews, materials, versions, contacts, desk, remind]);
 
   const pushToCloud = useCallback(async () => {
     setCloudEnabled(true);
@@ -771,7 +785,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
    */
   const reconciledOnceRef = useRef(false);
   useEffect(() => {
-    if (reconciledOnceRef.current) return;
+    if (demo || reconciledOnceRef.current) return;
     reconciledOnceRef.current = true;
     const plan = planReconcile(jobs, applications, { createMissing: true });
     if (!plan.jobStatus.length && !plan.jobsToCreate.length) return;
@@ -858,8 +872,8 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
     skinTransTimer.current = window.setTimeout(() => root.removeAttribute('data-skin-transition'), 420);
     setSkinState(id);
     setThemeState(skinDef(id).theme);
-    writeSavedSkin(id);
-  }, []);
+    if (!demo) writeSavedSkin(id);
+  }, [demo]);
 
   /** 明暗不单独开关 —— 每款皮肤自带基调，「想换明暗」= 换另一款皮肤。
    *  原先这里是 setTheme / toggleTheme 一对，只在 switchable（极光玻璃）下有效，
@@ -896,7 +910,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
       status: a.status || 'todo',
       channel: a.channel, location: a.location, deadline: a.deadline,
       link: a.link, salary: a.salary, notes: a.notes, contact: a.contact,
-      submittedAt: a.submittedAt,
+      submittedAt: a.submittedAt, receipt:a.receipt, resumeSent:a.resumeSent, followUpAt:a.followUpAt,
       createdAt: todayISO(), updatedAt: todayISO(),
       timeline: a.timeline || [{ id: uid('stg'), status: a.status || 'todo', at: todayISO(), done: true }],
     };
@@ -1021,7 +1035,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
   const addEvent = useCallback((e: Partial<CalEvent>): CalEvent => {
     const ev: CalEvent = {
       id: e.id || uid('ev'), title: e.title || '新事件', date: e.date || todayISO(),
-      time: e.time, type: e.type || 'other', appId: e.appId, note: e.note,
+      time: e.time, type: e.type || 'other', appId: e.appId, note: e.note, place: e.place,
       source: e.source || 'manual', done: e.done,
     };
     setEvents((xs) => [...xs, ev]);
@@ -1035,19 +1049,18 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
    * 这里同时与既有事件和本批次内部比对，重复的一律不再写入。返回值=实际新增条数。
    */
   const addEvents = useCallback((list: Partial<CalEvent>[]): number => {
-    const keyOf = (title: string, date: string) => `${date}|${normTitle(title)}`;
-    const seen = new Set(events.map((e) => keyOf(e.title, e.date)));
+    const seen = new Set(events.map(eventKey));
     const items: CalEvent[] = [];
     for (const e of list) {
       if (!(e.date || '').trim()) continue;
       const title = e.title || '新事件';
       const date = String(e.date);
-      const k = keyOf(title, date);
+      const k = eventKey({...e,title,date,done:false});
       if (seen.has(k)) continue;
       seen.add(k);
       items.push({
         id: uid('ev'), title, date,
-        time: e.time, type: e.type || 'other', appId: e.appId, note: e.note,
+        time: e.time, type: e.type || 'other', appId: e.appId, note: e.note, place: e.place,
         source: e.source || 'manual', done: false,
       });
     }
@@ -1065,7 +1078,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
       company: j.company || '未命名公司',
       title: j.title || '岗位',
       city: j.city, salary: j.salary, source: j.source, url: j.url,
-      jd: j.jd, requirements: j.requirements, deadline: j.deadline, match: j.match,
+      jd: j.jd, requirements: j.requirements, deadline: j.deadline, match: j.match, exam:j.exam, track:j.track,
       status: j.status || 'new',
       createdAt: todayISO(), updatedAt: todayISO(),
     };
@@ -1142,6 +1155,9 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
     if (added) runReconcile(next, appsRef.current, setJobs, toast, { silent: true }, jobsRef);
     return { added, updated };
   }, [toast]);
+  const archiveExpiredJobs = useCallback((preview:ExpiryPlan)=>{
+    setJobs(current=>applyExpiry(current,desk.leads,preview));
+  },[desk.leads]);
   const updateJob = useCallback((id: string, patch: Partial<JobPosting>) => {
     setJobs((xs) => xs.map((j) => (j.id === id ? { ...j, ...patch, updatedAt: todayISO() } : j)));
   }, []);
@@ -1398,15 +1414,16 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
 
   const exportAll = useCallback(() => JSON.stringify({
     _v: DATA_VERSION, profile, applications, events, theme, skin, resumeText,
-    jobs, questions, banks, bankCategories, companies, offers, interviews, materials, versions, contacts, remind,
+    jobs, questions, banks, bankCategories, companies, offers, interviews, materials, versions, contacts, desk, remind,
     exportedAt: new Date().toISOString(),
   }, null, 2), [profile, applications, events, theme, skin, resumeText, jobs, questions, banks, bankCategories,
-                companies, offers, interviews, materials, versions, contacts, remind]);
+                companies, offers, interviews, materials, versions, contacts, desk, remind]);
 
   const importAll = useCallback((json: string) => {
     try {
       const raw = JSON.parse(json) as Record<string, unknown>;
       const d = migrate(raw);
+      setDesk(workspace(d.desk));
       if (d.profile) setProfile(migrateProfile(d.profile));
       if (d.applications) setApplications(d.applications);
       if (d.events) setEvents(d.events);
@@ -1450,6 +1467,11 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
       { profile, applications, jobs, questions, banks, bankCategories, companies, events, offers, interviews, materials, versions, contacts, resumeText },
       d,
     );
+    if(d.desk) {
+      const merged=mergeWorkspace(desk,d.desk);
+      const count=(Object.keys(merged) as (keyof Workspace)[]).reduce((n,k)=>n+merged[k].length-desk[k].length,0);
+      if(count){setDesk(merged);detail.push('行动中心新增 '+count+' 条记录');}
+    }
     if (patch.profile) setProfile(patch.profile);
     if (patch.applications) { appsRef.current = patch.applications; setApplications(patch.applications); }
     if (patch.jobs) { jobsRef.current = patch.jobs; setJobs(patch.jobs); }
@@ -1470,7 +1492,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
       runReconcile(jobsRef.current, appsRef.current, setJobs, toast, { silent: true }, jobsRef);
     }
     return { ok: true, detail };
-  }, [profile, applications, jobs, questions, banks, bankCategories, companies, events, offers, interviews, materials, versions, contacts, resumeText, toast]);
+  }, [profile, applications, jobs, questions, banks, bankCategories, companies, events, offers, interviews, materials, versions, contacts, resumeText, desk, toast]);
 
   /** 手动触发全局对账（岗位追踪页「对账」入口） */
   const reconcileNow = useCallback((opts?: { createMissing?: boolean; silent?: boolean }) => {
@@ -1488,14 +1510,14 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
   const autoSyncRef = useRef(false);
   const syncFailNotifiedRef = useRef(false);   // 自动同步失败每会话只提醒一次
   useEffect(() => {
-    if (autoSyncRef.current) return;
+    if (demo || autoSyncRef.current) return;
     autoSyncRef.current = true;
 
-    /* 1) 折叠「同日期 + 同标题」的重复日程（重复导入留下的纯冗余，无判别歧义） */
+    /* 1) 折叠「相同场次」的重复日程（重复导入留下的纯冗余，无判别歧义） */
     const collapsed = collapseDuplicateEvents(events);
     if (collapsed.removed > 0) {
       setEvents(collapsed.events);
-      toast(`已自动清理 ${collapsed.removed} 条重复日程（同日期同标题）`, 'info');
+      toast(`已自动清理 ${collapsed.removed} 条重复日程（同一场次）`, 'info');
     }
 
     /* 2) 自动拉取汇总表并增量导入 */
@@ -1581,7 +1603,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
    */
   const resetAll = useCallback(() => {
     const e = emptyData();
-    setProfile(e.profile); setApplications([]); setEvents([]);
+    setDesk(e.desk); setProfile(e.profile); setApplications([]); setEvents([]);
     setJobs([]); setQuestions([]); setCompanies([]);
     setBanks([]); setBankCategories(defaultCategories());
     setOffers([]); setInterviews([]); setMaterials([]); setVersions([]); setContacts([]);
@@ -1603,11 +1625,12 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
     const covered = new Set<string>();
     for (const a of applications) {
       for (const t of (Array.isArray(a.timeline) ? a.timeline : [])) {
-        if (t.at && isScheduledStage(t.status)) covered.add(`${a.id}|${t.status}|${t.at}`);
+        if (t.at && isScheduledStage(t.status)) covered.add(JSON.stringify([a.id,t.status,t.at,t.time||'',t.place||'']));
       }
     }
+    // 旧版从投递复制的截止事件不会随改期或删除更新。截止日期统一取自投递记录。
     const manual = events.filter(
-      (e) => !(e.appId && isScheduledStage(e.type as AppStatus) && covered.has(`${e.appId}|${e.type}|${e.date}`)),
+      (e) => !(e.type === 'deadline' && e.source === 'application' && e.appId) && !(e.appId && isScheduledStage(e.type as AppStatus) && covered.has(JSON.stringify([e.appId,e.type,e.date,e.time||'',e.place||'']))),
     );
     return [...manual, ...deriveStageEvents(applications)];
   }, [events, applications]);
@@ -1622,7 +1645,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
     addApp, updateApp, setStatus, removeApp,
     addStage, updateStage, removeStage,
     addEvent, addEvents, updateEvent, removeEvent, setResumeText,
-    jobs, addJob, addJobs, updateJob, removeJob, removeJobs,
+    jobs, addJob, addJobs, archiveExpiredJobs, updateJob, removeJob, removeJobs,
     questions, addQuestion, addQuestions, updateQuestion, removeQuestion, removeQuestions,
     addQuestionSet, reorderGroup, renameGroup, dissolveGroup, mergeIntoGroup,
     banks, bankCategories, addCategory, updateCategory, removeCategory,
@@ -1633,7 +1656,7 @@ export function StoreProvider({ children, userId = 'default', boot, demo = false
     materials, addMaterial, updateMaterial, removeMaterial, importMaterials,
     versions, addVersion, updateVersion, removeVersion,
     contacts, addContact, updateContact, removeContact,
-    remind, setRemind,
+    desk, setDesk, remind, setRemind,
     exportAll, importAll, importMerge, reconcileNow, resetAll,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

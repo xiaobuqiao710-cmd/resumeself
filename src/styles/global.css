@@ -27,17 +27,30 @@
   --danger: #fb7185;
   --info: #60a5fa;
 
-  /* Glass surface — DARK (default) */
-  --bg-0: #070b18;
-  --bg-1: #0b1020;
-  --bg-2: #121a35;
+  /* Glass surface — DARK (default)
+     ------------------------------------------------------------------
+     口径：**macOS Liquid Glass 的清透感**，不是"磨砂贴片"。
+     三个要点，改动前先读：
+       ① 填充要**薄**（3% 上下）。玻璃自己的颜色越重，越像一块不透明的塑料；
+          透过去的是什么、才是这层玻璃的质感来源。
+       ② 模糊要**大 + 提亮**（blur 40px + brightness）。macOS 的玻璃会把身后的
+          光"抬"起来一点，所以看起来清透而不是发灰。只加 blur 不加 brightness，
+          深色底上会变成一片脏灰。
+       ③ 高光只在**顶边一条**（inset 0 1px 0，接近纯白）+ 四周一圈极弱的折射光，
+          不是整块斜向泛白。整块泛白会把底下的文字洗掉，也是"看起来脏"的主因。 */
+  --bg-0: #070c1a;
+  --bg-1: #0d1730;
+  --bg-2: #1e2c50;
   --glass-bg: rgba(255, 255, 255, 0.055);
   --glass-bg-strong: rgba(255, 255, 255, 0.09);
-  --glass-brd: rgba(255, 255, 255, 0.12);
-  --glass-brd-strong: rgba(255, 255, 255, 0.2);
-  --glass-hi: rgba(255, 255, 255, 0.35);   /* specular top highlight */
-  --glass-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.65), 0 4px 16px -6px rgba(0,0,0,.4);
-  --glass-inset: inset 0 1px 0 0 var(--glass-hi), inset 0 -1px 0 0 rgba(255,255,255,.04);
+  --glass-brd: rgba(255, 255, 255, 0.14);
+  --glass-brd-strong: rgba(255, 255, 255, 0.22);
+  --glass-hi: rgba(255, 255, 255, 0.66);   /* specular top highlight */
+  --glass-shadow: 0 1px 1px rgba(0, 0, 0, .26), 0 12px 34px -20px rgba(0, 0, 0, .60);
+  --glass-inset:
+    inset 0 1px 0 0 var(--glass-hi),
+    inset 0 -1px 0 0 rgba(255, 255, 255, .035),
+    inset 0 0 32px -18px rgba(255, 255, 255, .30);
 
   /* Text */
   --tx-1: rgba(255, 255, 255, 0.96);
@@ -53,9 +66,11 @@
   --r-xl: 28px;
   --r-pill: 999px;
 
-  /* Blur */
-  --blur-glass: saturate(180%) blur(28px);
-  --blur-strong: saturate(200%) blur(44px);
+  /* Blur
+     brightness() 是"清透感"的关键：把玻璃身后的光整体抬一档，
+     深色底上的玻璃才有"液体"的通透，而不是一层灰膜。 */
+  --blur-glass: saturate(180%) blur(44px) brightness(1.22);
+  --blur-strong: saturate(220%) blur(58px) brightness(1.34);
 
   /* Motion — Apple spring-ish curves */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -97,6 +112,69 @@
   --topbar-bg: rgba(246, 248, 255, 0.88);
 }
 
+/* ==========================================================================
+   极光玻璃 · 晨（aurora + light）专属 token
+   --------------------------------------------------------------------------
+   为什么必须单独一块、不直接改上面那个共享的 `[data-theme="light"]`：
+   纸 / 水墨 / 石墨 / 护眼 四款皮肤也都是 light，它们各自在 skins.css 里
+   定义了自己的 --glass-bg（实色，如 #f4f1e8）。改共享块会顺手改掉它们的纸感，
+   那是另一套设计语言，不该被玻璃的需求牵连。
+
+   清透感的**第一因是白色填充的占比**，不是模糊强度：
+   白色越厚，背后的颜色越透不过来，玻璃就退化成一块奶白塑料板。
+   这里从 0.60 降到 0.30，配合下面"背景要真的有颜色"，颜色才透得出来。
+   ========================================================================== */
+:root[data-skin="aurora"][data-theme="light"] {
+  /* 页面底色比共享浅色再深半档：白玻璃需要有对比才浮得起来，
+     底色太白（#f5f7ff）时卡片和背景糊成一片。 */
+  --bg-0: #e4ecfc;
+  --bg-1: #f0f5ff;
+  --bg-2: #fbfcff;
+
+  /* 0.24 是这轮的关键：0.30 时卡面亮度已经贴近白高光边，
+     两者只差 3% 亮度，边缘就"消失"了 —— 而玻璃的厚度全靠那 1px 的对比。
+     压到 0.24，卡面被背景色染上一层淡淡的色，白边才立得住。 */
+  --glass-bg: rgba(255, 255, 255, 0.24);
+  --glass-bg-strong: rgba(255, 255, 255, 0.38);
+
+  /* 真玻璃在竖直方向有明暗：上沿受光更亮，中间最清，下沿又回一点反光。
+     纯平的 rgba 填充永远只是一层"色膜"，加了这一层才像"一块板"。
+     注意只给大面板用（.glass / .glass--strong），不动 --glass-bg ——
+     那个 token 还被 20 多处 hover / 小胶囊当纯色在用，换成渐变色会连带改错。 */
+  --glass-sheen: linear-gradient(180deg,
+    rgba(255, 255, 255, .36) 0%,
+    rgba(255, 255, 255, .17) 52%,
+    rgba(255, 255, 255, .26) 100%);
+  --glass-sheen-strong: linear-gradient(180deg,
+    rgba(255, 255, 255, .50) 0%,
+    rgba(255, 255, 255, .28) 52%,
+    rgba(255, 255, 255, .37) 100%);
+  --glass-brd: rgba(255, 255, 255, 0.72);
+  --glass-brd-strong: rgba(120, 132, 165, 0.22);
+  --glass-hi: rgba(255, 255, 255, 0.98);
+
+  /* 浅色玻璃靠投影"离开"背景。用偏蓝的冷投影 ——
+     纯黑投影落在浅底上会发灰发脏，是浅色玻璃最容易踩的坑。 */
+  --glass-shadow:
+    0 0 0 .5px rgba(140, 158, 196, .30),   /* 外描线：定义边界，不然只能靠投影猜 */
+    0 1px 2px rgba(43, 58, 103, .05),
+    0 12px 32px -12px rgba(43, 58, 103, .18),
+    0 2px 8px -4px rgba(43, 58, 103, .10);
+  --glass-inset: inset 0 1px 0 0 rgba(255, 255, 255, .90), inset 0 -1px 0 0 rgba(255, 255, 255, .35);
+
+  /* 模糊半径比夜色那版小（44px → 30px）：浅色玻璃要能"认出背后是什么形状"，
+     糊得太狠就只剩一片均匀的雾，那又回到塑料板了。 */
+  --blur-glass: saturate(180%) blur(30px) brightness(1.03);
+  --blur-strong: saturate(200%) blur(44px) brightness(1.05);
+
+  --topbar-bg: rgba(245, 249, 255, 0.55);
+
+  /* 最淡那一档文字（日期、「还剩 3 天」这类附注）在玻璃变透后掉到 1.85:1，
+     实测比纸皮肤还低（2.65:1）—— 玻璃被背景染色后，0.32 的墨色压不住。
+     抬到 0.46 回到约 3.2:1，仍是"最弱的一层"，但至少看得清。 */
+  --tx-4: rgba(40, 50, 84, 0.56);
+}
+
 /* ---------- Reset ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; }
@@ -128,24 +206,83 @@ a { color: inherit; text-decoration: none; }
 .aurora__blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(90px);
-  opacity: .55;
+  filter: blur(110px);
+  opacity: .85;
   mix-blend-mode: screen;
   will-change: transform;
 }
-:root[data-theme="light"] .aurora__blob { mix-blend-mode: multiply; opacity: .38; filter: blur(100px); }
-.aurora__blob--1 { width: 46vw; height: 46vw; left: -8vw; top: -10vw;
-  background: radial-gradient(circle at 30% 30%, #22d3ee, #0ea5e9 60%, transparent 72%);
-  animation: drift1 26s var(--ease-io) infinite; }
-.aurora__blob--2 { width: 42vw; height: 42vw; right: -6vw; top: 4vh;
-  background: radial-gradient(circle at 60% 40%, #a78bfa, #7c3aed 58%, transparent 72%);
-  animation: drift2 32s var(--ease-io) infinite; }
-.aurora__blob--3 { width: 40vw; height: 40vw; left: 24vw; bottom: -14vh;
-  background: radial-gradient(circle at 50% 50%, #f472b6, #db2777 55%, transparent 72%);
-  animation: drift3 38s var(--ease-io) infinite; }
-.aurora__blob--4 { width: 30vw; height: 30vw; right: 18vw; bottom: -6vh;
-  background: radial-gradient(circle at 50% 50%, #34d399, #059669 55%, transparent 72%);
-  animation: drift1 30s var(--ease-io) infinite reverse; }
+/* 浅色下的色雾：这是"清透"的第二半。
+   上一版用 multiply + opacity .38 打在近白底上，结果只剩一层极淡的紫灰 ——
+   玻璃背后没有可辨认的颜色，透过去当然看不到东西，白填再薄也没用。
+   现在改成正常混合、满不透明（颜色透明度写在渐变自己身上），
+   并给极光·晨一套清晨色：天蓝 → 紫罗兰 → 青绿 → 一点暖桃。 */
+:root[data-skin="aurora"][data-theme="light"] .aurora__blob {
+  mix-blend-mode: normal;
+  opacity: 1;
+  /* 88px 时几团颜色糊成一整片均匀的雾，玻璃透过去仍然"没有内容"。
+     收到 62px，色团边界开始可辨认（还是远远看不清细节），透感就出来了。 */
+  filter: blur(70px);
+}
+:root[data-skin="aurora"][data-theme="light"] .aurora__blob--1 {
+  background: radial-gradient(circle at 50% 50%, rgba(46, 124, 255, .60), rgba(46, 124, 255, .24) 48%, transparent 70%);
+}
+:root[data-skin="aurora"][data-theme="light"] .aurora__blob--2 {
+  background: radial-gradient(circle at 50% 50%, rgba(134, 88, 246, .52), rgba(134, 88, 246, .22) 48%, transparent 70%);
+}
+:root[data-skin="aurora"][data-theme="light"] .aurora__blob--3 {
+  background: radial-gradient(circle at 50% 50%, rgba(38, 200, 195, .26), rgba(38, 200, 195, .11) 48%, transparent 70%);
+}
+:root[data-skin="aurora"][data-theme="light"] .aurora__blob--4 {
+  background: radial-gradient(circle at 50% 50%, rgba(251, 170, 96, .20), transparent 66%);
+}
+/* 其它浅色皮肤（纸 / 墨 / 石墨 / 护眼）没有色雾，保持原先的淡处理 */
+:root[data-theme="light"]:not([data-skin="aurora"]) .aurora__blob { mix-blend-mode: multiply; opacity: .38; filter: blur(100px); }
+
+/* 画布本身也要带色。
+   基础渐变是 `radial(120% 120% at 50% 0%, --bg-2 …)`，顶端落在 #fbfcff ——
+   几乎纯白，于是色团之间那大片空白只能是白的，玻璃透过去等于什么都没有。
+   这里给极光·晨一条对角冷渐变（天蓝 → 淡紫 → 青），让画布自己也有色彩层次。 */
+:root[data-skin="aurora"][data-theme="light"] .aurora {
+  background:
+    linear-gradient(158deg, #dfe9ff 0%, #e9e5ff 38%, #e6f4f8 72%, #f1f7ff 100%);
+}
+/* 色雾：同一色系里的三个冷调光团（蓝 → 靛 → 青），外加一点几乎察觉不到的暖光。
+   上一版是青/紫/粉/绿四团高饱和色做 screen 混合，交叠处直接糊成灰紫 ——
+   玻璃透过去是"脏"而不是"清"，这是它看着不像 macOS 液态玻璃的头号原因。
+   现在用带 alpha 的同调色，叠加后仍然是一个干净的冷色域。 */
+.aurora__blob--1 { width: 34vw; height: 34vw; left: -6vw; top: -8vw;
+  background: radial-gradient(circle at 50% 50%, rgba(96,165,250,.85), rgba(37,99,235,.42) 46%, transparent 68%);
+  animation: drift1 34s var(--ease-io) infinite; }
+.aurora__blob--2 { width: 30vw; height: 30vw; right: 4vw; top: 6vh;
+  background: radial-gradient(circle at 50% 50%, rgba(139,92,246,.70), rgba(91,33,182,.30) 46%, transparent 68%);
+  animation: drift2 40s var(--ease-io) infinite; }
+.aurora__blob--3 { width: 28vw; height: 28vw; left: 30vw; bottom: -6vh;
+  background: radial-gradient(circle at 50% 50%, rgba(34,211,238,.52), rgba(14,116,144,.20) 46%, transparent 68%);
+  animation: drift3 46s var(--ease-io) infinite; }
+.aurora__blob--4 { width: 20vw; height: 20vw; right: 26vw; bottom: 22vh;
+  background: radial-gradient(circle at 50% 50%, rgba(251,146,60,.22), transparent 64%);
+  animation: drift1 38s var(--ease-io) infinite reverse; }
+/* 暗角 + 顶部主光。这一层是"清透"的骨架：
+   均匀的雾让玻璃透过去没有层次，只有明暗差才会让边缘发亮、中心发亮，
+   玻璃才像"液体"而不是"塑料片"。 */
+.aurora::after {
+  content: "";
+  position: absolute; inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(90% 60% at 50% -10%, rgba(140, 170, 255, .16), rgba(140, 170, 255, 0) 62%),
+    radial-gradient(120% 90% at 50% 40%, rgba(0, 0, 0, 0) 46%, rgba(0, 0, 0, .34) 100%);
+}
+/* 极光·晨：顶部主光 + 四周轻暗角。
+   注意 .aurora::after 画在色团之上，顶部那圈白光会让上方色团变浅 ——
+   这正好是"清晨侧逆光"的效果，不要当成 bug 去掉。 */
+:root[data-skin="aurora"][data-theme="light"] .aurora::after {
+  background:
+    radial-gradient(58% 32% at 50% -8%, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 52%),
+    radial-gradient(132% 88% at 50% 46%, rgba(255, 255, 255, 0) 52%, rgba(58, 78, 128, .14) 100%);
+}
+/* 其它浅色皮肤保持干净底，不加暗角 */
+:root[data-theme="light"]:not([data-skin="aurora"]) .aurora::after { background: none; }
 .aurora__grain {
   position: absolute; inset: 0; opacity: .035; pointer-events: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -165,20 +302,88 @@ a { color: inherit; text-decoration: none; }
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--blur-glass);
   backdrop-filter: var(--blur-glass);
-  border: 1px solid var(--glass-brd);
+  /* 边框让位给下面那条渐变圈：透明边框仍占 1px，布局不变 */
+  border: 1px solid transparent;
   box-shadow: var(--glass-shadow), var(--glass-inset);
   border-radius: var(--r-lg);
 }
+/* ---------- 边缘：一条上亮下暗的 1px 渐变圈 ----------
+   macOS 液态玻璃最认得出的特征是「边缘比中心亮」——光在玻璃厚度里折了一次，
+   所以顶边近乎纯白、两侧渐弱、底边又回一点反光。
+   均匀的 rgba 白边做不到这件事（四条边一样亮就像贴纸描边），
+   这里用 mask 把渐变裁成一圈 1px 的环来画。 */
+.glass::before {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, .60) 0%,
+    rgba(255, 255, 255, .16) 24%,
+    rgba(255, 255, 255, .05) 58%,
+    rgba(255, 255, 255, .10) 84%,
+    rgba(255, 255, 255, .26) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+/* 浅色皮肤维持原来的实心细边：纸 / 墨的底色本来就亮，再加白圈只会糊 */
+:root[data-theme="light"] .glass { border-color: var(--glass-brd); }
+:root[data-theme="light"] .glass::before { display: none; }
+
+/* ---- 极光·晨：边缘必须真的亮 ----
+   浅色下那条 rgba(255,255,255,.85) 的实心白边落在白卡片上等于不存在，
+   卡片边界只能靠投影去"猜"。这里把夜色那套 mask 渐变圈搬过来，但方向相反：
+   顶边近乎纯白（受光面），底边一层偏冷的灰蓝（背光的折射暗边）。
+   一亮一暗，玻璃才有"厚度"；四条边一样亮就成了贴纸描边。 */
+/* 极光·晨：用带纵向明暗的渐变做玻璃本体（理由见上方 --glass-sheen 注释） */
+:root[data-skin="aurora"][data-theme="light"] .glass { border-color: transparent; background: var(--glass-sheen); }
+:root[data-skin="aurora"][data-theme="light"] .glass--strong { background: var(--glass-sheen-strong); }
+/* 侧栏元素上同时挂着 .glass（`className="sidebar glass"`），于是会被上面那条
+   .glass 规则一并改掉，侧栏就变得和内容卡片一样透 —— 外壳与内容没有层次了。
+   components.css 里那条 `:root[data-theme="light"] .sidebar`（0,2,0）
+   权重不够，压不过 `.glass`（0,3,0），所以必须在这里补一条更具体的。 */
+:root[data-skin="aurora"][data-theme="light"] .sidebar {
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, .54) 0%,
+    rgba(255, 255, 255, .36) 58%,
+    rgba(255, 255, 255, .46) 100%);
+}
+:root[data-skin="aurora"][data-theme="light"] .glass::before {
+  display: block;
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, 1)    0%,
+    rgba(255, 255, 255, .72)  14%,
+    rgba(255, 255, 255, .28)  48%,
+    rgba(178, 194, 224, .40)  86%,
+    rgba(152, 170, 206, .32)  100%);
+}
 .glass::after {
-  /* liquid refraction sheen along the top edge */
   content: "";
   position: absolute; inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(160deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,0) 26%, rgba(255,255,255,0) 74%, rgba(255,255,255,.05) 100%);
-  opacity: .8;
+  /* 上一版是 160° 的整块斜向白雾：玻璃像蒙了层水汽，卡片里的文字也被洗淡。
+     现在只留「顶边一条实高光」+「顶部一圈极弱柔光」—— 这才是 macOS 液态玻璃的做法：
+     光聚在边缘，面上是干净的。 */
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 2px),
+    radial-gradient(150% 70% at 50% -28%, rgba(255,255,255,.10), rgba(255,255,255,0) 58%);
+  opacity: 1;
 }
-.glass--strong { background: var(--glass-bg-strong); border-color: var(--glass-brd-strong); }
+/* 浅色皮肤不叠这层白光：纸 / 水墨的底色本来就是亮的，再加白只剩"脏" */
+:root[data-theme="light"] .glass::after { background: none; }
+/* 极光·晨例外：玻璃要靠这层"湿光"显得像液体。
+   只用顶边 3px 的实高光 + 上部 40% 的一圈极弱柔光，不下探到内容区 ——
+   整块斜向白雾会把卡片里的文字洗淡（夜色那版踩过）。 */
+:root[data-skin="aurora"][data-theme="light"] .glass::after {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .62) 0, rgba(255, 255, 255, 0) 3px),
+    radial-gradient(130% 52% at 50% -22%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 60%);
+}
+.glass--strong { background: var(--glass-bg-strong); }
 
 /* ---------- App shell ---------- */
 .app {
@@ -286,7 +491,7 @@ a { color: inherit; text-decoration: none; }
 :root { --agent-w: 384px; }
 
 /* 打开助手时，主区让出右列（仍保留最小宽度，避免内容被挤变形） */
-.app--agent { grid-template-columns: var(--sidebar-w) minmax(420px, 1fr) var(--agent-w); }
+.app--agent { grid-template-columns: var(--sidebar-w) minmax(440px, 1fr) clamp(320px, var(--agent-w), calc(100vw - var(--sidebar-w) - 440px)); }
 
 .agent-col {
   position: relative;              /* 拖拽条以它为定位基准 */
@@ -296,9 +501,30 @@ a { color: inherit; text-decoration: none; }
   height: 100vh;
   height: 100dvh;
   border-left: 1px solid var(--glass-brd);
-  background: var(--glass-bg-strong);
-  backdrop-filter: blur(var(--blur-glass));
-  -webkit-backdrop-filter: blur(var(--blur-glass));
+  background: var(--glass-bg);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+}
+
+/* 极光·晨：右栏要和左侧栏（.sidebar）用同一层纵向明暗。
+   只写 rgba(255,255,255,.6) 的均匀白，整列就是一块白板 —— 左边是带光晕的玻璃、
+   右边是平的，怎么调内部细节都不协调。这条必须和 .sidebar 那条保持一致。 */
+:root[data-skin="aurora"][data-theme="light"] .agent-col {
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, .54) 0%,
+    rgba(255, 255, 255, .36) 58%,
+    rgba(255, 255, 255, .46) 100%);
+}
+/* 左边缘的一道光：玻璃的厚度感来自边缘比中心亮，不是靠一条灰边 */
+:root[data-skin="aurora"][data-theme="light"] .agent-col::before {
+  content: "";
+  position: absolute; top: 0; bottom: 0; left: 0;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, .95) 0%,
+    rgba(255, 255, 255, .45) 42%,
+    rgba(255, 255, 255, .22) 100%);
 }
 
 /* 拖拽改宽：8px 手势带压在边界上，hover/拖动时给一条高亮细线，
@@ -316,11 +542,17 @@ a { color: inherit; text-decoration: none; }
 }
 .agent-resizer__grip {
   width: 3px; height: 42px; border-radius: 3px;
-  background: transparent;
-  transition: background var(--t-fast) var(--ease);
+  /* 常态就留一点可见度：完全透明的话没人知道右栏能拖（原来只在 hover 才亮） */
+  background: var(--glass-brd-strong);
+  opacity: 0.55;
+  transition: background var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), height var(--t-fast) var(--ease);
 }
 .agent-resizer:hover .agent-resizer__grip,
-.agent-resizer:active .agent-resizer__grip { background: var(--accent-1); }
+.agent-resizer:active .agent-resizer__grip {
+  height: 64px;
+  background: var(--accent-1);
+  opacity: 1;
+}
 
 /* 浮窗的右下角拖拽柄（改宽 + 改高） */
 .agent-resizer--corner {

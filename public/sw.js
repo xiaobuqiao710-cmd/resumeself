@@ -1,4 +1,4 @@
-/* 秋招网申辅助中心 · Service Worker
+/* ResumeSelf · Service Worker
  * 目标：手机加到桌面后能秒开、弱网可用；不改动任何数据（数据仍在浏览器的
  * localStorage 与你的坚果云 WebDAV 里，SW 只缓存页面静态资源）。
  *
@@ -10,7 +10,7 @@
  *   3. 换版本即清掉旧缓存，并主动 skipWaiting + clients.claim，让新 SW 立刻接管。
  */
 const CACHE = 'qz-shell-v2';
-const SHELL = ['/manifest.webmanifest', '/favicon.svg'];
+const SHELL = ['/manifest.webmanifest', '/favicon.svg?v=ice-r', '/maskable-r.svg?v=ice-r'];
 const MAX_ASSETS = 160;
 
 self.addEventListener('install', (e) => {

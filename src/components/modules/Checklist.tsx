@@ -1,3 +1,4 @@
+import {useTarget, type TargetProps} from '../layout/record';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../../store/store';
 import { Icon } from '../ui/Icon';
@@ -8,9 +9,10 @@ import { toMarkdownTable } from '../../lib/exporters';
 import type { MaterialItem } from '../../types';
 
 /** 材料清单：网申/背调/体检/三方各要什么，哪些已备好、哪些还得去开，一屏看清 */
-export default function Checklist() {
+export default function Checklist({target}:TargetProps) {
   const { materials, addMaterial, updateMaterial, removeMaterial, importMaterials, toast } = useStore();
   const [editing, setEditing] = useState<Partial<MaterialItem> | null>(null);
+  useTarget(target,materials,setEditing);
   const [base, setBase] = useState(getMaterialBase());
   const [showBase, setShowBase] = useState(false);
 

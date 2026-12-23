@@ -27,6 +27,7 @@ export interface RemindItem {
   company: string;
   title: string;
   date: string;
+  time?: string;
   days: number;
   level: RemindLevel;
   url?: string;
@@ -106,7 +107,8 @@ export function collectReminders(
       const d = daysUntil(j.deadline);
       if (d === null || d > days) continue;
       if (j.status === 'applied' || j.status === 'archived') continue;   // 已投递 / 已归档
-      if (appliedApps.some((a) => sameCompanyLoose(a.company, j.company))) continue;   // 兜底：该单位已有提交过的投递记录
+      // 同一家单位可投多个岗位，提交 A 不代表 B 已处理。
+      if (appliedApps.some((a) => sameCompanyLoose(a.company, j.company) && a.position?.trim() === j.title?.trim())) continue;
       out.push({ id: itemId('job', j.id), kind: 'job', kindOf: 'deadline', company: j.company, title: j.title, date: j.deadline!, days: d, level: level(d), url: j.url });
     }
   }
@@ -125,8 +127,8 @@ export function collectReminders(
       if (d === null || d > days || e.done) continue;
       // 投递截止类事件：该单位已经投了/已归档，就不再提醒（面试、笔试等日程照常提醒）
       if (e.type === 'deadline' && closedCompanies.some((c) => mentionsCompany(e.title, c))) continue;
-      const kindOf = isAppointment(e.type) ? 'appointment' as const : e.type === 'todo' ? 'todo' as const : 'deadline' as const;
-      out.push({ id: itemId('ev', e.id), kind: 'event', kindOf, company: e.title, title: e.type === 'interview' ? '面试' : e.type === 'test' ? '笔试' : e.type === 'offer' ? 'Offer' : '日程', date: e.date, days: d, level: level(d) });
+      const kindOf = isAppointment(e.type) ? 'appointment' as const : e.type === 'deadline' ? 'deadline' as const : 'todo' as const;
+      out.push({ id: itemId('ev', e.id), kind: 'event', kindOf, company: e.title, title: e.type === 'interview' ? '面试' : e.type === 'test' ? '笔试' : e.type === 'offer' ? 'Offer' : '日程', date: e.date, time: e.time, days: d, level: level(d) });
     }
   }
 
@@ -139,8 +141,9 @@ export function collectReminders(
      不去重就会在提醒条里出现两行一模一样的「截止 · XX · …」。 */
   const seenEvent = new Set<string>();
   const events = out.filter((i) => i.kind === 'event')
-    .filter((e) => !plain.some((b) => b.date === e.date && mentionsCompany(e.company, b.company)))
+    .filter((e) => e.kindOf !== 'deadline' || !plain.some((b) => b.date === e.date && mentionsCompany(e.company, b.company)))
     .filter((e) => {
+      if (e.kindOf !== 'deadline') return true;
       const k = `${e.date}|${companyKey(e.company)}`;
       if (seenEvent.has(k)) return false;
       seenEvent.add(k);
@@ -189,11 +192,13 @@ export function fireNotifications(items: RemindItem[]): number {
   let n = 0;
   for (const it of items) {
     if (it.days < 0) continue;
-    const key = `${it.id}|${it.date}|${it.days}`;
+    const key = `${it.id}|${it.date}|${it.days}` + (it.time ? `|${it.time}` : '');
     if (sent[key] === today) continue;
     try {
-      new Notification(it.days === 0 ? `今天截止：${it.company}` : `${it.days} 天后截止：${it.company}`, {
-        body: `${it.title} · ${fmtDate(it.date)}`,
+      const when = it.days === 0 ? '今天' : `${it.days} 天后`;
+      const action = it.kindOf === 'deadline' ? '截止' : it.kindOf === 'appointment' ? '赴约' : '待办';
+      new Notification(`${when}${action} · ${it.company}`, {
+        body: [it.title, fmtDate(it.date), it.time].filter(Boolean).join(' · '),
         tag: key,
       });
       sent[key] = today;

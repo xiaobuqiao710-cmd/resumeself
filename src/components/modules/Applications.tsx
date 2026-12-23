@@ -1,3 +1,5 @@
+import { MailReview } from './MailReview';
+import {useTarget, type TargetProps} from '../layout/record';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../../store/store';
 import type { Application, AppStatus } from '../../types';
@@ -30,7 +32,7 @@ function relDay(d: number | null): string {
 function AppForm({ data, onChange }: { data: Partial<Application>; onChange: (p: Partial<Application>) => void }) {
   const set = (k: keyof Application, v: string) => onChange({ ...data, [k]: v });
   return (
-    <div className="grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+    <div className="grid" style={{ gridTemplateColumns: 'repeat(2,minmax(0,1fr))' }}>
       <div className="field"><label className="field__label">公司 / 单位 <span className="field__req">*</span></label>
         <input className="input" value={data.company || ''} placeholder="如 中金公司" onChange={(e) => set('company', e.target.value)} /></div>
       <div className="field"><label className="field__label">岗位 <span className="field__req">*</span></label>
@@ -49,6 +51,14 @@ function AppForm({ data, onChange }: { data: Partial<Application>; onChange: (p:
         <input className="input" value={data.link || ''} placeholder="https://…" onChange={(e) => set('link', e.target.value)} /></div>
       <div className="field"><label className="field__label">联系人 / 内推人</label>
         <input className="input" value={data.contact || ''} placeholder="HR 或内推人" onChange={(e) => set('contact', e.target.value)} /></div>
+      <details style={{ gridColumn: '1 / -1' }}>
+        <summary>投递版本、回执和下次跟进{data.resumeSent || data.receipt || data.followUpAt ? ' · 已记录' : '（选填）'}</summary>
+        <div className="col gap-8" style={{marginTop:12}}>
+          <label className="field">投递版本<input className="input" placeholder="简历版本或文件名" value={data.resumeSent || ''} onChange={e=>set('resumeSent',e.target.value)}/></label>
+          <label className="field">回执或通知依据<input className="input" placeholder="请勿填写验证码或密码" maxLength={240} value={data.receipt || ''} onChange={e=>set('receipt',e.target.value)}/></label>
+          <label className="field">下次跟进日<input className="input" type="date" value={data.followUpAt || ''} onChange={e=>set('followUpAt',e.target.value)}/></label>
+        </div>
+      </details>
       <div className="field" style={{ gridColumn: '1 / -1' }}><label className="field__label">备注</label>
         <textarea className="textarea" value={data.notes || ''} placeholder="岗位匹配点、需准备材料、注意事项…" onChange={(e) => set('notes', e.target.value)} /></div>
     </div>
@@ -82,7 +92,7 @@ function Card({ app, onOpen, onStatus }: { app: Application; onOpen: () => void;
         </span>
       </div>
       <div className="row gap-6 wrap">
-        {app.deadline && <Badge tone={dl.cls}>{dl.text}</Badge>}
+        {['todo','filling'].includes(app.status) && app.deadline && <Badge tone={dl.cls}>{dl.text}</Badge>}
         {app.location && <Badge tone="badge--muted">{app.location}</Badge>}
         {app.channel && <Badge tone="badge--muted">{app.channel}</Badge>}
       </div>
@@ -109,17 +119,23 @@ function Card({ app, onOpen, onStatus }: { app: Application; onOpen: () => void;
   );
 }
 
-export default function Applications() {
-  const { applications, addApp, updateApp, setStatus, removeApp, addEvent, toast } = useStore();
+export default function Applications({target}:TargetProps) {
+  const { applications, addApp, updateApp, setStatus, removeApp, userId, toast } = useStore();
   /* 两级结构：viewing === null 时是「类别入口页」，否则是该类别自己的投递库页 */
   const [viewing, setViewing] = useState<AppStatus | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>('deadline');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Application | null>(null);
+  useTarget(target,applications,setEditing);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<Partial<Application>>(emptyForm());
   const [syncing, setSyncing] = useState(false);
+
+  React.useEffect(()=>{
+    if(target && 'create' in target){setForm(emptyForm()); setCreating(true);}
+    if(target && 'status' in target){setQ(''); setViewing(target.status);}
+  },[target]);
 
   const list = useMemo(() => {
     const k = q.trim().toLowerCase();
@@ -137,29 +153,27 @@ export default function Applications() {
   };
   const saveCreate = () => {
     if (!form.company?.trim() || !form.position?.trim()) { toast('请填写公司与岗位', 'err'); return; }
-    const app = addApp(form);
-    if (form.deadline) addEvent({ title: `${form.company} 网申截止`, date: form.deadline, type: 'deadline', appId: app.id, source: 'application' });
+    addApp(form);
     setCreating(false); toast(`已添加「${form.company}」`);
   };
 
-  const matchApp = (company: string) => {
-    const c = (company || '').trim().toLowerCase();
-    if (!c) return undefined;
-    return applications.find((a) => {
-      const n = (a.company || '').toLowerCase();
-      return n === c || n.includes(c) || c.includes(n);
-    });
-  };
-
-  const syncFromMail = async () => {
+  const [review, setReview] = useState<AiAppUpdate[]>([]);
+  const [chooseMode, setChooseMode] = useState(false);
+  const syncFromMail = () => setChooseMode(true);
+  const readInbox = async (useAi: boolean) => {
+    setChooseMode(false);
     if (syncing) return;
+    if (userId === 'demo') {
+      setReview([{company:'某省属国企',position:'综合管理岗',status:'interview',
+        mailSubject:'模拟邮件 · 面试邀请',note:'演示数据，未连接邮箱。请核对岗位及面试日期。'}]);
+      return;
+    }
     setSyncing(true);
     try {
       const online = await pingBridge();
       if (!online) { toast('本地邮件桥未连接，无法读取收件箱', 'err'); return; }
       const mails = await fetchList('inbox', 40);
       if (!mails.length) { toast('收件箱暂无邮件', 'info'); return; }
-      const useAi = hasAiKey();
       const updates: AiAppUpdate[] = useAi
         ? await aiSyncStatus(mails, applications, getAiConfig())
         : keywordFallback(mails);
@@ -167,22 +181,7 @@ export default function Applications() {
         toast(useAi ? 'AI 未识别到投递状态变化' : '未识别到招聘类邮件（可在设置填入 API Key 提升识别）', 'info');
         return;
       }
-      let changed = 0, created = 0;
-      for (const u of updates) {
-        const note = [u.note, u.mailSubject ? `邮件：${u.mailSubject}` : null].filter(Boolean).join('｜');
-        const evType = u.status === 'interview' ? 'interview' : u.status === 'test' ? 'test' : 'other';
-        const evTitle = `${u.company} · ${u.status === 'interview' ? '面试' : u.status === 'test' ? '笔试' : '事项'}`;
-        const hit = matchApp(u.company);
-        if (hit) {
-          if (hit.status !== u.status) { setStatus(hit.id, u.status, note); changed++; }
-          if (u.date) addEvent({ title: evTitle, date: u.date, type: evType, appId: hit.id, source: 'mail', note });
-        } else {
-          const app = addApp({ company: u.company, position: u.position || '待确认岗位', status: u.status, channel: '邮件识别', notes: note, deadline: u.date });
-          created++;
-          if (u.date) addEvent({ title: evTitle, date: u.date, type: evType, appId: app.id, source: 'mail', note });
-        }
-      }
-      toast(`同步完成：更新 ${changed} 条${created ? `，新增 ${created} 条` : ''}${useAi ? '' : '（关键词兜底）'}`);
+      setReview(updates);
     } catch (e) {
       toast('同步失败：' + (e as Error).message, 'err');
     } finally {
@@ -284,7 +283,7 @@ export default function Applications() {
           </div>
         </>
       ) : applications.length === 0 ? (
-        <div className="glass card"><Empty icon="building" title="还没有网申记录" desc="点「新增投递」手动登记，或用「AI 同步邮件」从收件箱自动识别生成。"
+        <div className="glass card"><Empty icon="building" title="还没有网申记录" desc="点「新增投递」手动登记，或用「AI 同步邮件」从收件箱识别后逐条核对。"
           action={<><Button variant="primary" icon="plus" onClick={openCreate}>新增投递</Button><Button icon="sparkles" onClick={syncFromMail} disabled={syncing}>{syncing ? '同步中…' : 'AI 同步邮件'}</Button></>} /></div>
       ) : (
         /* ---------- 第一级：只列类别入口，不展开长列表 ---------- */
@@ -312,7 +311,7 @@ export default function Applications() {
                           <span className="catc__co truncate">{a.company}</span>
                           <span className="catc__pos tx-3 truncate">{a.position}</span>
                         </span>
-                        {a.deadline && <span className={cn('catc__dl tx-4', soon && 'catc__dl--soon')}>{dl.text}</span>}
+                        {pending && a.deadline && <span className={cn('catc__dl tx-4', soon && 'catc__dl--soon')}>{dl.text}</span>}
                       </div>
                     );
                   })}
@@ -326,6 +325,19 @@ export default function Applications() {
         </div>
       )}
 
+      <Modal open={chooseMode} onClose={()=>setChooseMode(false)} icon="mail" title="识别招聘邮件"
+        footer={<>
+          <Button onClick={()=>setChooseMode(false)}>取消</Button>
+          <Button variant="primary" onClick={()=>void readInbox(false)}>本机识别</Button>
+          {userId !== 'demo' && hasAiKey() && <Button onClick={()=>void readInbox(true)}>使用 AI 识别</Button>}
+        </>}>
+        {userId === 'demo' ? '仅展示模拟面试邀请，不读取邮箱。' : <>
+          <p>通过本机邮件桥读取收件箱最近 40 封邮件。逐条核对后才会写入投递记录。</p>
+          <p>本机识别使用关键词。{hasAiKey() ? '使用 AI 识别会将邮件主题、发件人、日期、摘要和已有投递概况发送给已配置的模型。' : '配置 AI 接口后也可选择模型识别。'}</p>
+        </>}
+      </Modal>
+      {review.length > 0 && <MailReview key={review.length} item={review[0]} remaining={review.length}
+        next={() => setReview(xs => xs.slice(1))} close={() => setReview([])} />}
       {/* create modal */}
       <Modal open={creating} onClose={() => setCreating(false)} title="新增网申投递" icon="plus"
         footer={<><Button onClick={() => setCreating(false)}>取消</Button><Button variant="primary" icon="check" onClick={saveCreate}>保存</Button></>}>
@@ -339,7 +351,8 @@ export default function Applications() {
             /* 进度线是独立写入的（store.addStage/updateStage），而 form 是打开弹窗时的整份快照，
                里面带着旧的 timeline。若原样交给 updateApp，会把刚改好的笔试面试节点覆盖回旧值。
                这里显式摘掉 timeline，让它只由进度线自己管。 */
-            const { timeline, ...rest } = p;
+            if (!p.company?.trim() || !p.position?.trim()) { toast('请填写公司与岗位', 'err'); return; }
+            const { timeline, submittedAt, ...rest } = p;
             updateApp(editing.id, rest);
             setEditing(null);
             toast('已保存修改');
@@ -368,7 +381,7 @@ function AppRow({ app, onOpen, onStatus }: { app: Application; onOpen: () => voi
         <span className="approw__co truncate">{app.company}</span>
         <span className="approw__pos tx-3 truncate">{app.position}</span>
         <span className="approw__meta tx-4">
-          {[app.channel, app.location, app.deadline ? `截止 ${fmtDate(app.deadline)}` : ''].filter(Boolean).join(' · ') || '未填写渠道 / 地点'}
+          {[app.channel, app.location, app.deadline && ['todo','filling'].includes(app.status) ? `截止 ${fmtDate(app.deadline)}` : ''].filter(Boolean).join(' · ') || '未填写渠道 / 地点'}
         </span>
       </span>
       {upcoming && (
@@ -376,7 +389,7 @@ function AppRow({ app, onOpen, onStatus }: { app: Application; onOpen: () => voi
           {`${fmtDate(upcoming.entry.at)}${upcoming.entry.time ? ' ' + upcoming.entry.time : ''} ${STATUS_META[upcoming.entry.status]?.label || ''}`}
         </Badge>
       )}
-      {app.deadline && <Badge tone={soon ? 'badge--warn' : dl.cls}>{dl.text}</Badge>}
+      {['todo','filling'].includes(app.status) && app.deadline && <Badge tone={soon ? 'badge--warn' : dl.cls}>{dl.text}</Badge>}
       <select className={cn('select approw__status', STATUS_META[app.status].cls)} value={app.status} title="更改投递状态"
         onClick={(e) => e.stopPropagation()}
         onChange={(e) => { e.stopPropagation(); onStatus(e.target.value as AppStatus); }}>
@@ -454,7 +467,7 @@ function DetailModal({ app, onClose, onSave, onStatus, onDelete }:
           <AppForm data={form} onChange={patchForm} />
           <div className="row gap-8 wrap" style={{ marginTop: 16 }}>
             <span className="tx-3" style={{ fontSize: 12 }}>投递链接：</span>
-            {app.link
+            {app.link && /^https?:\/\//i.test(app.link)
               ? <a href={app.link} target="_blank" rel="noreferrer"><Button size="sm" icon="external">打开投递链接</Button></a>
               : <span className="tx-4" style={{ fontSize: 12 }}>未填写</span>}
             <span className="grow" />

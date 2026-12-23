@@ -37,6 +37,24 @@ export function demoDirection(): string | null {
   return q.get('dir');
 }
 
+/**
+ * 演示模式指定皮肤（?demo=1&skin=paper）。
+ *
+ * 为什么需要：皮肤是**设计语言**，各款皮肤各有自己的
+ * 底色与对比关系，布局缺陷往往只在其中几款上暴露（浅色皮肤下阴影与边框会消失、
+ * 深色皮肤下弱化文字会糊成一团）。视觉巡检必须能指定皮肤，否则只能审到默认的极光夜，
+ * 而用户实际长期使用的是「纸 · 手记」。
+ *
+ * 与 ?dir= 同样的约束：**演示模式独有**，没带 ?demo=1 时恒为 null，
+ * 生产路径既读不到也写不回皮肤（皮肤的真实权威值仍在整站 state / 云端）。
+ */
+export function demoSkin(): string | null {
+  if (typeof location === 'undefined') return null;
+  const q = new URLSearchParams(location.search);
+  if (q.get('demo') !== '1') return null;
+  return q.get('skin');
+}
+
 export interface DemoBoot {
   st: 'ready';
   userId: string;
@@ -49,6 +67,9 @@ export interface DemoBoot {
 /** App 启动时用：拿到一份「已登录 + 云端已读到」的状态，直接进站 */
 export async function demoBootState(): Promise<DemoBoot> {
   memoryState = memoryState ?? JSON.parse(JSON.stringify(await seed()));
+  /* 地址里点名了皮肤就用它（见 demoSkin 的注释）—— 只改内存副本，刷新即还原 */
+  const wantSkin = demoSkin();
+  if (wantSkin) memoryState = { ...memoryState, skin: wantSkin };
   /* 地址里的导航目标：#/dashboard → 'dashboard'。
      这是**演示模式独有**的入口 —— 生产环境导航状态只存在 store 里，不走 URL。 */
   const hashView = (location.hash || '').replace(/^#\/?/, '').split('?')[0].trim();
@@ -108,7 +129,7 @@ export function DemoBanner() {
     <div className="demo-bar">
       <span className="demo-bar__dot" aria-hidden />
       <span className="demo-bar__t">演示数据</span>
-      <span className="demo-bar__d">不读取也不写入你的真实数据 · 刷新即还原</span>
+      <span className="demo-bar__d">刷新即还原</span>
       <button className="demo-bar__x" onClick={() => setOff(true)} aria-label="关闭演示提示">×</button>
     </div>
   );

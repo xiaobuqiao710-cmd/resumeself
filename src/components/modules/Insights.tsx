@@ -8,6 +8,20 @@ import { applicationsToMarkdown, applicationsToCSV, jobsToMarkdown, jobsToCSV, t
 interface Stage { key: string; label: string; n: number; }
 interface Row { key: string; total: number; test: number; interview: number; offer: number; reject: number; }
 
+/**
+ * 「渠道 / 城市效力」表的共用列定义。
+ * 表头和数据行必须用同一套 grid 列宽 + 同一个 gap —— 之前表头是 flex 无 gap、
+ * 数据行是 .list-row 的 gap:14px，五个间隙从第二列起一路累积，最右「面试率」错开 60 多像素。
+ * minmax(0,1fr) 是为了让左侧文字列能被 truncate 截断，而不是把整行撑破。
+ */
+const EFF_COLS: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) 54px 54px 54px 54px 74px',
+  alignItems: 'center',
+  gap: 14,
+  padding: '0 10px',
+};
+
 /** 投递漏斗 + 渠道 ROI：回答「哪条路真的有效」 */
 export default function Insights() {
   const { applications, jobs, offers, interviews, toast } = useStore();
@@ -123,22 +137,25 @@ export default function Insights() {
         </div>
         {rows.length === 0 ? <div className="tx-3" style={{ fontSize: 13 }}>暂无数据</div> : (
           <div className="col gap-8">
-            <div className="row tx-4" style={{ fontSize: 11.5, padding: '0 6px' }}>
-              <span className="grow">维度</span>
-              <span style={{ width: 54, textAlign: 'right' }}>投递</span>
-              <span style={{ width: 54, textAlign: 'right' }}>笔试</span>
-              <span style={{ width: 54, textAlign: 'right' }}>面试</span>
-              <span style={{ width: 54, textAlign: 'right' }}>Offer</span>
-              <span style={{ width: 74, textAlign: 'right' }}>面试率</span>
+            {/* 表头与数据行必须共用同一套列定义。
+                原来表头是 `.row`（flex、没有 gap）、数据行是 `.list-row`（gap: 14px），
+                五个间隙从第二个数字列开始一路累积偏差，最右的「面试率」能错开 60 多 px。 */}
+            <div className="tx-4" style={{ ...EFF_COLS, fontSize: 11.5, border: '1px solid transparent' }}>
+              <span>维度</span>
+              <span style={{ textAlign: 'right' }}>投递</span>
+              <span style={{ textAlign: 'right' }}>笔试</span>
+              <span style={{ textAlign: 'right' }}>面试</span>
+              <span style={{ textAlign: 'right' }}>Offer</span>
+              <span style={{ textAlign: 'right' }}>面试率</span>
             </div>
             {rows.map((r) => (
-              <div className="list-row" key={r.key} style={{ padding: '9px 10px' }}>
-                <span className="grow truncate" style={{ fontSize: 13, fontWeight: 600 }}>{r.key}</span>
-                <span className="mono tx-2" style={{ width: 54, textAlign: 'right', fontSize: 12.5 }}>{r.total}</span>
-                <span className="mono tx-2" style={{ width: 54, textAlign: 'right', fontSize: 12.5 }}>{r.test}</span>
-                <span className="mono tx-2" style={{ width: 54, textAlign: 'right', fontSize: 12.5 }}>{r.interview}</span>
-                <span className="mono" style={{ width: 54, textAlign: 'right', fontSize: 12.5, color: 'var(--ok)' }}>{r.offer}</span>
-                <span style={{ width: 74, textAlign: 'right' }}>
+              <div className="list-row" key={r.key} style={{ ...EFF_COLS, padding: '9px 10px' }}>
+                <span className="truncate" style={{ fontSize: 13, fontWeight: 600 }}>{r.key}</span>
+                <span className="mono tx-2" style={{ textAlign: 'right', fontSize: 12.5 }}>{r.total}</span>
+                <span className="mono tx-2" style={{ textAlign: 'right', fontSize: 12.5 }}>{r.test}</span>
+                <span className="mono tx-2" style={{ textAlign: 'right', fontSize: 12.5 }}>{r.interview}</span>
+                <span className="mono" style={{ textAlign: 'right', fontSize: 12.5, color: 'var(--ok)' }}>{r.offer}</span>
+                <span style={{ textAlign: 'right' }}>
                   <Badge tone={rate(r.interview, r.total) >= 30 ? 'badge--ok' : rate(r.interview, r.total) >= 15 ? 'badge--warn' : 'badge--muted'}>
                     {rate(r.interview, r.total)}%
                   </Badge>

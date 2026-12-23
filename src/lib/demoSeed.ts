@@ -9,8 +9,8 @@
  */
 import type { Application, CalEvent, JobPosting } from '../types';
 
-/* 固定基准日，避免「今天」漂移导致截图每次都不一样（演示模式只用于设计评审） */
-const TODAY = new Date(2026, 9, 20); // 2026-10-20
+/* 使用相对日期，演示环境与产品的今日口径保持一致。 */
+const TODAY = new Date();
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const day = (offset: number) => { const d = new Date(TODAY); d.setDate(d.getDate() + offset); return iso(d); };
 
@@ -24,10 +24,10 @@ export const DEMO_SEED = {
   resumeText: '',
   applications: [
     {
-      id: 'a1', company: '中电科某研究所', position: '后端开发工程师', status: 'interview',
+      id: 'a1', resumeSent:'技术岗 · 秋招版',receipt:'官网投递回执 DEMO-001', company: '中电科某研究所', position: '后端开发工程师', status: 'interview',
       channel: '内推', location: '南京', deadline: day(6), salary: '18-25k',
       contact: '张老师', submittedAt: day(-9), createdAt: day(-12), updatedAt: day(-2),
-      notes: '已过一面，二面安排在下周三上午。', timeline: [
+      notes: '已过一面，二面前提前检查设备。', timeline: [
         st('todo', day(-12)), st('submitted', day(-9)), st('test', day(-5)), st('interview', day(-2)),
       ],
     },
@@ -43,7 +43,7 @@ export const DEMO_SEED = {
       id: 'a3', company: '某互联网大厂', position: '前端工程师', status: 'offer',
       channel: '官网', location: '杭州', salary: '25-35k',
       submittedAt: day(-21), createdAt: day(-24), updatedAt: day(-3),
-      notes: '已发意向书，10 月底前答复。', timeline: [
+      notes: '已发意向书，请按通知确认截止时间。', timeline: [
         st('submitted', day(-21)), st('test', day(-15)), st('interview', day(-8)), st('offer', day(-3)),
       ],
     },
@@ -97,10 +97,10 @@ export const DEMO_SEED = {
   banks: [],
   bankCategories: undefined as never,
   companies: [],
-  offers: [],
+  offers: [{id:'demo-off',appId:'a3',company:'某互联网大厂',position:'前端工程师',status:'considering',signDeadline:day(4),city:'深圳',createdAt:day(-1),updatedAt:day(-1)}],
   interviews: [],
   materials: [],
-  versions: [],
-  contacts: [],
+  versions: [{id:'demo-v',name:'技术岗 · 秋招版',updatedAt:day(-12)}],
+  contacts: [{id:'demo-ct',name:'招聘负责人',company:'某商业银行',nextFollowUp:day(2),createdAt:day(-3),updatedAt:day(-3)}],
   remind: undefined as never,
 };

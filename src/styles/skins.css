@@ -44,7 +44,7 @@
   gap: 7px;
 }
 .skpv__main { flex: 1; min-width: 0; padding: 9px 9px; display: flex; flex-direction: column; gap: 7px; }
-.skpv__logo { width: 17px; height: 17px; border-radius: 5px; background: var(--accent-grad); flex: none; }
+.skpv__logo { width: 17px; height: 17px; flex: none; }
 .skpv__navrow { display: flex; align-items: center; gap: 6px; }
 .skpv__navdot { width: 5px; height: 5px; border-radius: 2px; background: var(--tx-2); opacity: .42; flex: none; }
 .skpv__line { height: 5px; border-radius: 3px; background: var(--tx-1); opacity: .26; }
@@ -182,7 +182,6 @@
 :root[data-skin="paper"] .h-display,
 :root[data-skin="paper"] .h-title,
 :root[data-skin="paper"] .section-head__t,
-:root[data-skin="paper"] .brand__name,
 :root[data-skin="paper"] .modal__title,
 :root[data-skin="paper"] .card__title,
 :root[data-skin="paper"] .topbar__title,
@@ -259,8 +258,6 @@
 /* 墨线分区：把「浮起来的玻璃」压成「划了线的纸」 */
 :root[data-skin="ink"] .glass { border-width: 1px; }
 :root[data-skin="ink"] .divider { background: rgba(118, 102, 70, .3); }
-:root[data-skin="ink"] .brand__logo { border-radius: 3px; box-shadow: none; }
-:root[data-skin="ink"] .brand__name,
 :root[data-skin="ink"] .h-display,
 :root[data-skin="ink"] .section-head__t,
 :root[data-skin="ink"] .modal__title,
@@ -340,7 +337,6 @@
 :root[data-skin="graphite"] .badge--warn { color: #a16207; background: rgba(161, 98, 7, .08); border-color: rgba(161, 98, 7, .28); }
 :root[data-skin="graphite"] .badge--danger { color: #b91c1c; background: rgba(185, 28, 28, .08); border-color: rgba(185, 28, 28, .28); }
 :root[data-skin="graphite"] .badge--accent { color: #1d4ed8; background: rgba(37, 99, 235, .08); border-color: rgba(37, 99, 235, .3); }
-:root[data-skin="graphite"] .brand__logo { box-shadow: none; background: #18181b; color: #fafafa; }
 :root[data-skin="graphite"] .grad-text { -webkit-text-fill-color: initial; color: var(--tx-1); background: none; }
 :root[data-skin="graphite"] .nav__item--active::before { background: var(--tx-1); }
 

@@ -1,3 +1,5 @@
+import { AI_CHANGED, isOpenAI } from './lib/ai';
+import type { Target } from './components/layout/record';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StoreProvider, useStore, type CloudBoot } from './store/store';
 import { supabase, INITIAL_RECOVERY, SUPABASE_CONFIGURED } from './lib/supabase';
@@ -9,11 +11,12 @@ import { TopBar } from './components/layout/TopBar';
 import { Toaster, Button, Modal, Segmented } from './components/ui/Kit';
 import { Icon } from './components/ui/Icon';
 import Dashboard from './components/modules/Dashboard';
-import { DemoBanner } from './lib/demoMode';
+import { DemoBanner, demoBoot, demoBootState } from './lib/demoMode';
 
 /* 其余板块按需懒加载：首屏只下载概览（原先是单个 649KB 大包一次拉全）。
    加载器统一放在 lib/modules.ts —— 与「空闲预取」共用同一批 import，保证 chunk 只产出一份，
    预取过的板块离线也能打开。 */
+const Workspace = React.lazy(MODULE_LOADERS.Workspace);
 const Database = React.lazy(MODULE_LOADERS.Database);
 const Applications = React.lazy(MODULE_LOADERS.Applications);
 const Jobs = React.lazy(MODULE_LOADERS.Jobs);
@@ -35,6 +38,7 @@ import { cn, download, todayISO, copyText } from './lib/util';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { CommandPalette } from './components/ui/CommandPalette';
 import { AgentPanel } from './components/ui/AgentPanel';
+import { cachedModels, hasNativeSupport, listModels } from './deepseek/client';
 import { SkinMarket } from './components/ui/SkinMarket';
 import { skinDef } from './lib/skins';
 import { Guide, guideSeen, markGuideSeen } from './components/ui/Guide';
@@ -62,10 +66,12 @@ const TITLES: Record<string, { t: string; c: string }> = Object.fromEntries(
 );
 
 function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => void }) {
-  const { view, setView, skin, exportAll, importAll, resetAll, toast,
+  const { view, setView, desk, skin, exportAll, importAll, resetAll, toast,
     remind, setRemind, jobs, applications, allEvents,
     interviews, offers, materials, contacts, questions, importMerge,
-    cloud, pushToCloud, enableCloud, storageKey, storageUnsaved, storageCleanupTick } = useStore();
+    cloud, pushToCloud, enableCloud, storageKey, storageUnsaved, storageCleanupTick, userId } = useStore();
+  const demo = userId === 'demo';
+  useEffect(()=>{const e=document.querySelector('.app__scroll'); if(e)e.scrollTop=0;},[view]);
   const [online, setOnline] = useState(false);
   const [account, setAccount] = useState<MailAccount | null>(null);
   const [unread, setUnread] = useState(0);
@@ -97,9 +103,14 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
   const [fileImportOpen, setFileImportOpen] = useState(false);
   /* AI 助手右栏：记住开关状态；窄屏（<1180px）自动退回浮窗，避免三列挤坏内容 */
   const [agentOpen, setAgentOpen] = useState(() => { try { return localStorage.getItem('qz.agentOpen') === '1'; } catch { return false; } });
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1180);
+  const [agentDraft,setAgentDraft]=useState<{text:string}>();
+  const askAgent=useCallback((text:string)=>{
+    setAgentOpen(true);
+    setAgentDraft({text});
+  },[]);
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.innerWidth > 1180);
   useEffect(() => {
-    const onResize = () => setWide(window.innerWidth >= 1180);
+    const onResize = () => setWide(window.innerWidth > 1180);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -111,8 +122,8 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
   const [agentW, setAgentW] = useState<number>(() => {
     try {
       const v = Number(localStorage.getItem('qz.agentW'));
-      return v >= 320 && v <= 760 ? v : 384;
-    } catch { return 384; }
+      return v >= 320 && v <= 760 ? v : 452;
+    } catch { return 452; }
   });
   const resizeAgent = useCallback((w: number) => {
     setAgentW(w);
@@ -127,7 +138,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
      guideSeen() 读不到 localStorage 时（隐私模式）按「看过了」处理，宁可不弹也不要每次刷新都弹。 */
   const [guide, setGuide] = useState(false);
   useEffect(() => {
-    if (guideSeen()) return;
+    if (demo || guideSeen()) return;
     const t = setTimeout(() => { setGuide(true); markGuideSeen(); }, 800);
     return () => clearTimeout(t);
   }, []);
@@ -135,7 +146,12 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
   /* 「数据与备份」里的存储体检放在 ⑥ 区块（那里能看到分项），见下方 usage */
   /* 记住每个主入口上次看的标签：点侧边栏「求职进程」会回到你上次看的「投递记录」 */
   const [tabMemory, setTabMemory] = useState<Record<string, ViewId>>({});
-  const goTo = useCallback((v: ViewId) => {
+  const [destination,setDestination]=useState<{view:ViewId;target:Target}>();
+  const target=destination?.view===view?destination.target:undefined;
+  useEffect(()=>{if(destination && destination.view!==view)setDestination(undefined);},[destination,view]);
+
+  const goTo = useCallback((v: ViewId, record?:Target) => {
+    setDestination(record?{view:v,target:record}:undefined);
     setView(v);
     const g = groupOf(v);
     setTabMemory((m) => (m[g.id] === v ? m : { ...m, [g.id]: v }));
@@ -151,8 +167,9 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
        东八区 00:00–08:00 之间 UTC 还停在前一天，「日程 / 待跟进」角标会比侧边栏少一天。 */
     const today = todayISO();
     switch (id) {
+      case 'workspace': return desk.plans.filter(p=>p.completed<p.steps.length).length+desk.leads.filter(l=>!l.verified).length;
       case 'applications': return applications.filter((a) => !['offer', 'reject'].includes(a.status)).length;
-      case 'calendar': return allEvents.filter((e) => e.date === today).length;
+      case 'calendar': return allEvents.filter((e) => e.date === today && !e.done).length;
       case 'jobs': return jobs.filter((j) => j.status === 'new' || j.status === 'interested').length;
       case 'bank': return questions.filter((q) => !q.mastered).length;
       case 'interviews': return interviews.filter((i) => i.result === 'pending').length;
@@ -161,7 +178,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
       case 'contacts': return contacts.filter((c) => c.nextFollowUp && c.nextFollowUp <= today).length;
       default: return 0;
     }
-  }, [applications, allEvents, jobs, questions, interviews, offers, materials, contacts]);
+  }, [applications, allEvents, jobs, questions, interviews, offers, materials, contacts, desk]);
   const [snaps, setSnaps] = useState<Snapshot[]>([]);
   /* 打开设置就把快照列表读出来：否则「清理全部快照」要等用户先点一次「查看快照」才出现 */
   useEffect(() => { if (settings) setSnaps(listSnapshots()); }, [settings]);
@@ -175,18 +192,46 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
   const [aiTest, setAiTest] = useState<{ st: 'idle' | 'busy' | 'ok' | 'fail'; msg: string }>({ st: 'idle', msg: '' });
   const [searchTest, setSearchTest] = useState<{ st: 'idle' | 'busy' | 'ok' | 'fail'; msg: string }>({ st: 'idle', msg: '' });
   const [modelManual, setModelManual] = useState(false);
+  /* 真实模型列表：/models 拉到的结果，比预置清单准（服务商加模型不会通知我们）。
+     先读缓存，让设置页一打开就有值，再静默刷新一次。 */
+  const [liveModels, setLiveModels] = useState<string[]>(() => cachedModels(getAiConfig().baseUrl));
+  useEffect(()=>{
+    const refresh=()=>{const c=getAiConfig();setAiInput(c);setLiveModels(cachedModels(c.baseUrl));};
+    window.addEventListener(AI_CHANGED,refresh);
+    return ()=>window.removeEventListener(AI_CHANGED,refresh);
+  },[]);
+  const [modelBusy, setModelBusy] = useState(false);
+  const aiModelList = useMemo(
+    () => (liveModels.length ? liveModels : detectProvider(aiInput.baseUrl).models),
+    [liveModels, aiInput.baseUrl],
+  );
   const [wdInput, setWdInput] = useState(getWebdavConfig());
   const [wdBusy, setWdBusy] = useState<'idle' | 'test' | 'push' | 'pull'>('idle');
   const [wdMsg, setWdMsg] = useState<{ st: 'ok' | 'fail'; text: string } | null>(null);
 
+  /* 打开「AI 助手」这一栏时静默对一次模型列表：成了就把下拉换成真实清单，
+     失败什么都不做（不弹错、不挡路），用户仍可手动点「从接口获取」。 */
+  useEffect(() => {
+    if (demo || stab !== 'ai' || liveModels.length || !aiInput.apiKey.trim()) return;
+    let alive = true;
+    void listModels(aiInput)
+      .then((ids) => { if (alive) setLiveModels(ids); })
+      .catch(() => { /* 拉不到就继续用预设清单 */ });
+    return () => { alive = false; };
+    // 只在切到这一栏时触发一次；模型/Key 变化由「从接口获取」按需刷新
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stab]);
+
   const refreshBridge = useCallback(async () => {
+    if(demo)return;
     const ok = await pingBridge();
     setOnline(ok);
     if (ok) { try { setAccount(await fetchMe()); } catch { /* ignore */ } }
     else { setAccount(null); setUnread(0); }
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
+    if(demo)return;
     refreshBridge();
     const t = setInterval(refreshBridge, 15000);
     return () => clearInterval(t);
@@ -194,7 +239,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen((v) => !v); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { if (!document.querySelector('.modal-overlay .modal:not([aria-label="全站搜索"])')) {e.preventDefault();setPaletteOpen(v=>!v);} }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
@@ -314,6 +359,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
 
         <div className="app__main">
           <TopBar title={meta.t} crumb={meta.c} onMenu={() => setMobileNav(true)} onSettings={() => { setBridgeInput(getBridgeUrl()); setTokenInput(getBridgeToken()); setAiInput(getAiConfig()); setAiTest({ st: 'idle', msg: '' }); setModelManual(false); setWdInput(getWebdavConfig()); setWdMsg(null); setWdBusy('idle'); setSettings(true); }}>
+            <Button className="open-find" size="sm" variant="ghost" icon="search" aria-label="全站搜索" title="全站搜索（⌘K 或 Ctrl+K）" onClick={()=>setPaletteOpen(true)}><span>搜索</span><kbd>{/Mac/.test(navigator.platform)?'⌘ K':'Ctrl K'}</kbd></Button>
             <Button size="sm" variant="ghost" icon="info" onClick={() => setGuide(true)}
               aria-label="使用教程" title="使用教程：这个网站能做什么、设置怎么配" />
             <Button size="sm" variant={agentOpen ? 'primary' : 'ghost'} icon="sparkles" onClick={toggleAgent}
@@ -329,18 +375,19 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
             <ReminderBar onNav={goTo} />
             <ErrorBoundary label={meta.t}>
               <React.Suspense fallback={<div className="tx-3" style={{ padding: 40, textAlign: 'center', fontSize: 13 }}>加载中…</div>}>
-                {view === 'dashboard' && <Dashboard mail={{ online, unread, account }} onNav={(v) => goTo(v as ViewId)} />}
+                {view === 'dashboard' && <Dashboard ask={askAgent} mail={{ online, unread, account }} onNav={goTo} />}
+                {view === 'workspace' && <Workspace ask={askAgent} go={goTo} />}
                 {view === 'insights' && <Insights />}
                 {view === 'database' && <Database />}
-                {view === 'jobs' && <Jobs />}
-                {view === 'applications' && <Applications />}
-                {view === 'bank' && <Bank />}
-                {view === 'calendar' && <Calendar />}
-                {view === 'interviews' && <Interviews />}
-                {view === 'offers' && <Offers />}
-                {view === 'checklist' && <Checklist />}
+                {view === 'jobs' && <Jobs target={target} />}
+                {view === 'applications' && <Applications target={target} />}
+                {view === 'bank' && <Bank target={target} />}
+                {view === 'calendar' && <Calendar target={target} />}
+                {view === 'interviews' && <Interviews target={target} />}
+                {view === 'offers' && <Offers target={target} />}
+                {view === 'checklist' && <Checklist target={target} />}
                 {view === 'versions' && <Versions />}
-                {view === 'contacts' && <Contacts />}
+                {view === 'contacts' && <Contacts target={target} />}
                 {view === 'mail' && <MailCenter online={online} account={account} onUnread={setUnread} onRefreshBridge={refreshBridge} />}
                 {view === 'resume' && <Resume />}
               </React.Suspense>
@@ -348,7 +395,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
           </main>
         </div>
 
-        <AgentPanel docked={agentDocked} floating={agentOpen && !wide}
+        <AgentPanel request={agentDraft} onConsumed={()=>setAgentDraft(undefined)} docked={agentDocked} floating={agentOpen && !wide}
           width={agentW} onResize={resizeAgent}
           onOpen={toggleAgent} onClose={toggleAgent} />
       </div>
@@ -361,7 +408,11 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={goTo} />
       <SkinMarket open={skinMkt} onClose={() => setSkinMkt(false)} />
       <Guide open={guide} onClose={() => setGuide(false)} onNavigate={goTo}
-        onOpenSettings={() => setSettings(true)} />
+        ask={askAgent} onOpenSettings={tab=>{
+          setAiInput(getAiConfig());setLiveModels(cachedModels(getAiConfig().baseUrl));
+          setBridgeInput(getBridgeUrl());setTokenInput(getBridgeToken());setWdInput(getWebdavConfig());
+          setModelManual(false);setStab(tab);setSettings(true);
+        }} />
       <Toaster />
 
       {/* 「设置 → 数据与备份」里的秋招信息导入入口（与岗位库里的两个弹窗复用同一套组件） */}
@@ -379,7 +430,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
           {/* 设置是「看不懂就不敢动」的典型：先给一条通往教程的路，再让用户看分页 */}
           <div className="guide-banner">
             <Icon name="info" size={14} />
-            <span className="grow">第一次用？这里三分钟讲清「网站能做什么」，以及下面每一项设置要不要配。</span>
+            <span className="grow">从收集岗位到跟进面试，了解工作台和 AI 助手如何配合。</span>
             <Button size="sm" icon="info" onClick={() => { setSettings(false); setGuide(true); }}>看教程</Button>
           </div>
           <Segmented value={stab} onChange={setStab} options={[
@@ -450,17 +501,14 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
           <div>
             <div className="h-sub" style={{ marginBottom: 8 }}>外观 · 皮肤</div>
             <div className="field__hint" style={{ marginBottom: 10, lineHeight: 1.8 }}>
-              皮肤换的是<b>整套视觉语言</b> —— 底色、圆角、字体、质感，数据与布局一个字都不动。
-              当前是 <b>{skinDef(skin).name}</b>：{skinDef(skin).sub}。
+              当前使用 <b>{skinDef(skin).name}</b>。{skinDef(skin).sub}。
             </div>
             <div className="row gap-10 wrap">
               <Button variant="primary" icon="palette"
                 onClick={() => { setSettings(false); setSkinMkt(true); }}>逛皮肤市场</Button>
             </div>
             <div className="field__hint" style={{ marginTop: 8, lineHeight: 1.8 }}>
-              这里没有单独的深 / 浅色开关 —— <b>明暗是皮肤的一部分</b>，不单独拧。
-              想要另一档明暗，回皮肤市场换一张卡：极光玻璃的「夜」与「晨」并排摆着，
-              豆绿护眼则固定在浅色（WPS 那支护眼绿打底，是给长时间阅读准备的）。
+              六款彩色液态玻璃可直接切换。要找回原来的配色，在「原版极光」里选择夜或晨。
             </div>
           </div>
           <div className="divider" />
@@ -580,15 +628,28 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
               Key <b>只保存在这台设备的浏览器里，不会同步到云端账号</b>（避免密钥进数据库）——换电脑或手机时要重新填一次。
               模型请求直连你填的那家服务商，本站不代转、不留存。
             </div>
+            {/* 原生能力提示：只有 Base URL 指向 api.deepseek.com 才吃得到服务端的
+                联网/深度思考/文件/语音 —— 说清楚「填哪儿」比让人自己试出来强。 */}
+            <div className="glass" style={{ marginBottom: 12, padding: '11px 13px', borderRadius: 12 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}>
+                {detectProvider(aiInput.baseUrl).label} · AI 助手
+              </div>
+              <div className="tx-3" style={{fontSize:11.5,lineHeight:1.8}}>
+                {isOpenAI(aiInput.baseUrl)
+                  ? '使用 OpenAI Responses API，支持站内操作和联网搜索。API 单独计费，Key 仅保留到页面刷新。对话及相关站内数据会发往 OpenAI。'
+                  : hasNativeSupport(aiInput.baseUrl) ? '支持联网、站内操作、深度研究、文件识别及语音。' : '兼容模式支持流式文字对话。'}
+              </div>
+            </div>
             <div className="col gap-8">
               <div className="field">
                 <label className="field__label">服务商</label>
                 <select className="select" value={detectProvider(aiInput.baseUrl).id}
                   onChange={(e) => {
                     const p = AI_PROVIDERS.find((x) => x.id === e.target.value)!;
-                    if (p.id === 'custom') { setModelManual(true); return; }
+                    setLiveModels([]);
+                    if (p.id === 'custom') { setModelManual(true);setAiInput({...aiInput,baseUrl:'',apiKey:''}); return; }
                     setModelManual(false);
-                    setAiInput({ ...aiInput, baseUrl: p.baseUrl, model: p.models.includes(aiInput.model) ? aiInput.model : p.models[0] });
+                    setAiInput({ ...aiInput, apiKey:'', baseUrl: p.baseUrl, model: p.models.includes(aiInput.model) ? aiInput.model : p.models[0] });
                   }}>
                   {AI_PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                 </select>
@@ -597,7 +658,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
               <div className="field">
                 <label className="field__label">API Base URL</label>
                 <input className="input mono" value={aiInput.baseUrl} placeholder={DEFAULT_AI.baseUrl}
-                  onChange={(e) => setAiInput({ ...aiInput, baseUrl: e.target.value })} />
+                  onChange={(e) => {setLiveModels([]);setAiInput({ ...aiInput, apiKey:'', baseUrl: e.target.value });}} />
               </div>
               <div className="field">
                 <label className="field__label">API Key</label>
@@ -605,24 +666,45 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
                   onChange={(e) => setAiInput({ ...aiInput, apiKey: e.target.value })} />
               </div>
               <div className="field">
-                <label className="field__label">模型</label>
-                {detectProvider(aiInput.baseUrl).id !== 'custom' && !modelManual ? (
+                <label className="field__label">模型
+                  <button type="button" className="copy-btn" style={{ marginLeft: 8, verticalAlign: 'baseline' }}
+                    disabled={modelBusy}
+                    onClick={async () => {
+                      if (!aiInput.apiKey.trim()) { toast('请先填入 API Key', 'err'); return; }
+                      setModelBusy(true);
+                      try {
+                        const ids = await listModels(aiInput);
+                        setLiveModels(ids);
+                        setModelManual(false);
+                        if (!ids.includes(aiInput.model)) setAiInput((p) => ({ ...p, model: ids[0] }));
+                        toast(`已获取 ${ids.length} 个可用模型`);
+                      } catch (e) {
+                        toast('获取模型列表失败：' + (e as Error).message, 'err');
+                      } finally { setModelBusy(false); }
+                    }}>{modelBusy ? '获取中…' : liveModels.length ? `重新获取（${liveModels.length}）` : '从接口获取'}</button>
+                </label>
+                {aiModelList.length > 0 && !modelManual ? (
                   <>
-                    <select className="select" value={detectProvider(aiInput.baseUrl).models.includes(aiInput.model) ? aiInput.model : '__other__'}
+                    <select className="select" value={aiModelList.includes(aiInput.model) ? aiInput.model : '__other__'}
                       onChange={(e) => { if (e.target.value === '__custom__') setModelManual(true); else setAiInput({ ...aiInput, model: e.target.value }); }}>
-                      {!detectProvider(aiInput.baseUrl).models.includes(aiInput.model) && (
+                      {!aiModelList.includes(aiInput.model) && (
                         <option value="__other__">{aiInput.model || '（未设置）'}（当前值·自定义）</option>
                       )}
-                      {detectProvider(aiInput.baseUrl).models.map((m) => <option key={m} value={m}>{m}</option>)}
+                      {aiModelList.map((m) => <option key={m} value={m}>{m}</option>)}
                       <option value="__custom__">其他模型（手动输入）…</option>
                     </select>
-                    <div className="field__hint">{detectProvider(aiInput.baseUrl).label} 常用模型；选「其他模型」可手动输入任意模型名。</div>
+                    <div className="field__hint">
+                      {liveModels.length
+                        ? `已从接口读取 ${liveModels.length} 个模型（这个 Key 实际可用的全部）。`
+                        : `${detectProvider(aiInput.baseUrl).label} 常用模型；点上方「从接口获取」可读取这个 Key 的真实可用列表。`}
+                      选「其他模型」可手动输入任意模型名。
+                    </div>
                   </>
                 ) : (
                   <>
                     <input className="input mono" value={aiInput.model} placeholder={DEFAULT_AI.model}
                       onChange={(e) => setAiInput({ ...aiInput, model: e.target.value })} />
-                    {detectProvider(aiInput.baseUrl).id !== 'custom' && (
+                    {aiModelList.length > 0 && (
                       <button className="copy-btn" style={{ marginTop: 6 }} onClick={() => setModelManual(false)}>返回模型选择</button>
                     )}
                   </>
@@ -630,7 +712,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
               </div>
             </div>
             <div className="row gap-8 wrap" style={{ marginTop: 10 }}>
-              <Button size="sm" variant="primary" icon="check" onClick={() => { setAiConfig(aiInput); toast('AI 配置已保存'); }}>保存 AI 配置</Button>
+              <Button size="sm" variant="primary" icon="check" onClick={() => { try {setAiConfig(aiInput); toast('AI 配置已保存');} catch {toast('本机存储不足，未保存','err');} }}>保存 AI 配置</Button>
               <Button size="sm" icon="refresh" disabled={aiTest.st === 'busy'}
                 onClick={async () => {
                   if (!aiInput.apiKey.trim()) { toast('请先填入 API Key 再测试', 'err'); return; }
@@ -671,28 +753,22 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
 
             <div className="divider" />
 
-            {/* 联网搜索：默认没有这个能力，AI 就只能查本站数据，用户问「大商所待遇」这类问题会被拒。
-                做成可选 + 自带 Key，是因为本站是纯前端应用 —— 任何写进代码的密钥都会随 JS 包发给每个访客。 */}
             <div>
-              <div className="h-sub" style={{ marginBottom: 8 }}>联网搜索（让助手能查站外信息）</div>
-              <div className="field__hint" style={{ marginBottom: 10, lineHeight: 1.85 }}>
-                AI 本身只能查本站的岗位库 / 投递 / 题库。填了下面的搜索 Key，对话框里它就多出一个
-                <b>联网搜索</b>能力：招聘公告与截止时间、岗位待遇与薪资、笔试面试经验、公司背景，
-                都能去真实互联网上查，并<b>在回答里附上来源链接</b>供你自己复核。<br />
-                <b>可选功能</b>，不填不影响其它任何板块。搜索走你自己的额度（本站不代付、不代转请求），
-                Key 与 AI Key 一样只存在这台设备的浏览器里，不会同步到云端账号。<br />
-                <b>怎么拿 Key</b>：到博查开放平台（open.bochaai.com）注册后创建 API Key，粘贴到下面即可，有免费额度。
+              <div className="h-sub" style={{marginBottom:8}}>联网搜索与深度研究</div>
+              <div className="field__hint" style={{marginBottom:10,lineHeight:1.8}}>
+                DeepSeek 和 OpenAI 官方接口可在助手里开启联网。专项深度研究使用 DeepSeek，检索可能额外计费。
+                下方是独立的博查搜索配置与连接测试，不影响上述助手联网。
               </div>
               <div className="field">
                 <label className="field__label">搜索 API Key</label>
                 <input className="input mono" type="password" value={aiInput.searchKey || ''}
                   placeholder="sk-…（博查 Web Search API Key）"
                   onChange={(e) => setAiInput({ ...aiInput, searchKey: e.target.value })} />
-                <div className="field__hint">保存后，AI 助手在处理站外问题时就会出现「联网搜索」这一步。</div>
+                <div className="field__hint">此 Key 仅保存在本机浏览器。</div>
               </div>
               <div className="row gap-8 wrap" style={{ marginTop: 10 }}>
                 <Button size="sm" variant="primary" icon="check"
-                  onClick={() => { setAiConfig(aiInput); toast('联网搜索配置已保存'); }}>保存搜索配置</Button>
+                  onClick={() => { try {setAiConfig({searchKey:aiInput.searchKey,searchBase:aiInput.searchBase}); toast('联网搜索配置已保存');} catch {toast('本机存储不足，未保存','err');} }}>保存搜索配置</Button>
                 <Button size="sm" icon="refresh" disabled={searchTest.st === 'busy'}
                   onClick={async () => {
                     if (!(aiInput.searchKey || '').trim()) { toast('请先填入搜索 API Key 再测试', 'err'); return; }
@@ -707,7 +783,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
                     }
                   }}>{searchTest.st === 'busy' ? '测试中…' : '测试搜索'}</Button>
                 <span className={(aiInput.searchKey || '').trim() ? 'badge badge--ok' : 'badge badge--muted'}>
-                  {(aiInput.searchKey || '').trim() ? '已配置联网搜索' : '未配置（助手查不了站外信息）'}
+                  {(aiInput.searchKey || '').trim() ? '已配置博查' : '未配置博查'}
                 </span>
                 {searchTest.st === 'ok' && <span className="badge badge--ok">搜索可用 · 样例：{searchTest.msg}</span>}
               </div>
@@ -1035,7 +1111,7 @@ function Shell({ userEmail, onLogout }: { userEmail?: string; onLogout?: () => v
           </div>
           </>)}
 <div className="tx-4" style={{ fontSize: 11.5, lineHeight: 1.7 }}>
-            秋招网申辅助中心 · 云端版 · 数据存储在你自己的 Supabase 账号（行级安全策略隔离）· 邮件能力为可选的本地邮件桥。
+            ResumeSelf · 云端版 · 数据存储在你自己的 Supabase 账号（行级安全策略隔离）· 邮件能力为可选的本地邮件桥。
           </div>
         </div>
       </Modal>
@@ -1072,8 +1148,7 @@ function CloudApp({ agentOnly }: { agentOnly: boolean }) {
 
   const openFor = useCallback(async (userId: string, email: string) => {
     if (DEMO) {
-      const m = await import('./lib/demoMode');
-      setBoot({ st: 'ready', userId, email, boot: await m.demoBoot() });
+      setBoot({ st: 'ready', userId, email, boot: await demoBoot() });
       return;
     }
     try {
@@ -1090,7 +1165,7 @@ function CloudApp({ agentOnly }: { agentOnly: boolean }) {
     if (!DEMO) return;
     let alive = true;
     /* 演示数据见 src/lib/demoSeed.ts —— 只有带 ?demo=1 时才会被载入 */
-    void import('./lib/demoMode').then((m) => m.demoBootState()).then((st) => {
+    void demoBootState().then((st) => {
       if (!alive) return;
       setDemoView(st.initialView);
       /* 证明用日志：演示模式落地板块。生产路径不会打这一行 */
@@ -1150,7 +1225,7 @@ function CloudApp({ agentOnly }: { agentOnly: boolean }) {
 
   return (
     /* key 绑定 userId：换账号时强制重建 Provider，避免上个账号的状态泄漏到新账号界面 */
-    <StoreProvider key={boot.userId} userId={boot.userId} boot={boot.boot} demo={DEMO} initialView={demoView as never}>
+    <StoreProvider key={boot.userId} userId={boot.userId} boot={boot.boot} demo={DEMO} initialView={demoView && Object.prototype.hasOwnProperty.call(TITLES,demoView)? demoView as ViewId : undefined}>
       {DEMO && <DemoBanner />}
       {agentOnly
         ? <><AgentPanel fullPage /><Toaster /></>

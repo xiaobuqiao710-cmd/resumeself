@@ -1,3 +1,4 @@
+import {useTarget, type TargetProps} from '../layout/record';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../../store/store';
 import { Icon } from '../ui/Icon';
@@ -20,10 +21,11 @@ const SELF: Record<string, { label: string; cls: string }> = {
 };
 
 /** 面试复盘：一场一面地记「问了什么、我怎么答、下次怎么改」，才是秋招真正的迭代来源 */
-export default function Interviews() {
+export default function Interviews({target}:TargetProps) {
   const { interviews, addInterview, updateInterview, removeInterview, applications, toast } = useStore();
   const [filter, setFilter] = useState<'all' | InterviewResult>('all');
   const [editing, setEditing] = useState<Partial<InterviewLog> | null>(null);
+  useTarget(target,interviews,setEditing);
   const [open, setOpen] = useState<string | null>(null);
 
   const list = useMemo(

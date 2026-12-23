@@ -1,3 +1,5 @@
+import {expiryPlan} from '../../lib/expiredJobs';
+import {useTarget, type TargetProps} from '../layout/record';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useStore } from '../../store/store';
 import { JobsImportModal } from './JobsImport';
@@ -13,7 +15,7 @@ import { getWebdavConfig, pullText, getSyncDocPath, setSyncDocPath, listDav, tes
 import type { JobPosting, JobStatus, AppStatus, JobMatch } from '../../types';
 import { Icon } from '../ui/Icon';
 import { Button, Badge, Modal, Empty, Segmented } from '../ui/Kit';
-import { cn, fmtDate, daysUntil, STATUS_META, STATUS_ORDER, sameCompanyStem, tagText } from '../../lib/util';
+import { cn, fmtDate, todayISO, STATUS_META, STATUS_ORDER, sameCompanyStem, tagText } from '../../lib/util';
 import {
   getAiConfig, hasAiKey, aiParseJobs, aiMatchJob, keywordMatchScore,
   buildProfileSummary, aiCompanyInfo, type ParsedJob,
@@ -33,13 +35,14 @@ const SOURCES = [
   { name: '智联校园', url: 'https://xiaoyuan.zhaopin.com/' },
 ];
 
-export default function Jobs() {
-  const { jobs, addJob, updateJob, removeJob, addApp, setStatus, applications, profile, addEvent, toast,
+export default function Jobs({target}:TargetProps) {
+  const { jobs, desk, archiveExpiredJobs, addJob, updateJob, removeJob, addApp, setStatus, applications, profile, addEvent, toast,
     companies, upsertCompany, reconcileNow, storageCleanupTick } = useStore();
   const [tab, setTab] = useState<'list' | 'companies'>('list');
   const [filter, setFilter] = useState<JobStatus | 'all'>('all');
   const [q, setQ] = useState('');
   const [detail, setDetail] = useState<JobPosting | null>(null);
+  useTarget(target,jobs,setDetail);
   const [editing, setEditing] = useState<Partial<JobPosting> | null>(null);   // 手动添加/编辑
   const [pasting, setPasting] = useState(false);                              // 粘贴 JD AI 解析
   const [importing, setImporting] = useState(false);                          // 批量导入汇总表 / 日报
@@ -196,15 +199,14 @@ export default function Jobs() {
    * 已截止待收走的岗位：截止日已过、且**不是已投递**（已投递是「等结果」的锚点，不该被收走）。
    * 归档是可逆的状态，不删数据；默认视图不显示，点「已归档」筛选可随时翻回。
    */
-  const expiredJobs = useMemo(() => jobs.filter((j) =>
-    j.status !== 'applied' && j.status !== 'archived'
-    && !!j.deadline && (daysUntil(j.deadline) ?? 0) < 0), [jobs]);
-
-  const archiveExpired = useCallback(() => {
-    if (!expiredJobs.length) return;
-    expiredJobs.forEach((j) => updateJob(j.id, { status: 'archived' }));
-    toast(`已归档 ${expiredJobs.length} 条已截止岗位（点「已归档」筛选可随时翻回，未删除任何数据）`);
-  }, [expiredJobs, updateJob, toast]);
+  const today=todayISO();
+  const preview=useMemo(()=>expiryPlan(jobs,desk.leads,today),[jobs,desk.leads,today]);
+  const expiredJobs=preview.rows;
+  const archiveExpired=useCallback(()=>{
+    if(!preview.rows.length || preview.today!==todayISO()) return;
+    archiveExpiredJobs(preview);
+    toast(`已归档 ${preview.rows.length} 条已截止岗位，可在「已归档」中查看`);
+  },[preview,archiveExpiredJobs,toast]);
 
   return (
     <div className="rise">

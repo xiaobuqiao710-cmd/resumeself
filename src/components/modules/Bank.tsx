@@ -1,3 +1,4 @@
+import {useTarget, type TargetProps} from '../layout/record';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../store/store';
@@ -43,7 +44,7 @@ const SUGGEST_CATEGORIES: Record<QKind, string[]> = {
  * 所以整场整篇粘进来就是一个题组：列表上一张卡，展开才是逐题。
  * 题组结构见 lib/qgroup.ts —— 元数据冗余在每道题上，老数据零迁移。
  */
-export default function Bank() {
+export default function Bank({target}:TargetProps) {
   const {
     questions, banks, bankCategories,
     addCategory, updateCategory, removeCategory, addBank, updateBank, removeBank,
@@ -77,6 +78,7 @@ export default function Bank() {
   const [catModal, setCatModal] = useState<Partial<BankCategory> | null>(null);
   const [bankModal, setBankModal] = useState<Partial<QuestionBank> | null>(null);
   const [editing, setEditing] = useState<Partial<Question> | null>(null);
+  useTarget(target,questions,setEditing);
   const [setImport, setSetImport] = useState(false);
   const [importing, setImporting] = useState(false);
   /** 题组命名弹窗：带 ids = 把若干单题合并成一场；带 groupId = 给已有题组改名 */

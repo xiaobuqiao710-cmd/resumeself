@@ -1,3 +1,4 @@
+import { BrandMark } from '../ui/Brand';
 import React, { useState } from 'react';
 import { supabase, describeAuthError } from '../../lib/supabase';
 import { Icon } from '../ui/Icon';
@@ -53,7 +54,7 @@ export default function SetPassword({ mode, onDone, onCancel }:
     <form className={mode === 'recovery' ? 'glass card login-card' : ''} onSubmit={submit}>
       {mode === 'recovery' ? (
         <div className="row gap-10" style={{ marginBottom: 18 }}>
-          <div className="brand__logo"><Icon name="logo" size={26} strokeWidth={2} /></div>
+          <BrandMark />
           <div style={{ minWidth: 0 }}>
             <div className="h-sub" style={{ fontSize: 17 }}>设置新密码</div>
             <div className="tx-4" style={{ fontSize: 11.5 }}>临时密码已验证，设置后即可用新密码登录</div>
