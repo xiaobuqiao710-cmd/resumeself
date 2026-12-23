@@ -7,6 +7,10 @@
 .feedback-link:hover {background:var(--hover-bg, var(--glass-bg-strong))}
 .sidebar .nav {overflow-y:auto;min-height:0;scrollbar-width:thin}
 .sidebar .nav__item {flex-shrink:0}
+/* 菜单里的反馈入口要高于挂到 body 的助手浮窗（z-index:60）。 */
+@media(max-width:860px) {
+  .aurora:has(.sidebar--open) {z-index:61}
+}
 @media(max-width:760px) {
   .topbar {gap:7px;padding-inline:10px}
   .topbar .btn--sm {padding:7px}
